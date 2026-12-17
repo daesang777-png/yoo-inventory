@@ -9,7 +9,7 @@
  * 이 화면은 GitHub Pages 에서 열리고, 데이터 읽기·저장은 구글 앱스 스크립트 웹앱(doPost)이 합니다.
  * 아래 google.script.run 은 진짜가 아니라, 같은 모양으로 불러 주면 웹앱 주소로 대신 보내는 연결 코드입니다.
  * 웹앱 주소: Apps Script 편집기 → 배포 → 배포 관리 → 웹 앱 URL (끝이 /exec) 를 아래 따옴표 안에 넣으세요. */
-var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y_WiiwfPXULU_oUGbGUpAWAZdrBfRD8QZN71qjwXY3RJg/exec';
+var API_URL = '여기에_웹앱_주소';
 
 (function () {
   function post(fn, args, ok, fail) {
@@ -539,6 +539,13 @@ function load(bg) {
 function afterSave(d) {
   if (d && d.stock) setData(d); else if (!S.q.length) load(true);
 }
+
+/* 바깥(어두운 배경) 클릭으로 창 닫기: 누른 곳과 뗀 곳이 둘 다 배경일 때만.
+ * 입력 칸에서 글자를 드래그하다 배경에서 손을 떼면 브라우저가 '배경 클릭'으로 쳐서 창이 닫히던 문제 막음 */
+var downOn = null;
+document.addEventListener('pointerdown', function (e) { downOn = e.target; }, true);
+document.addEventListener('mousedown', function (e) { downOn = e.target; }, true);
+function bgClick(e, el) { return e.target === el && downOn === el; }
 
 /* ---- 빠른 저장: 화면 숫자를 먼저 바꾸고, 서버 저장은 뒤에서 순서대로 ----
  * 저장할 것은 S.q 에 줄을 세워 하나씩 보냄 (앞 저장이 끝나야 다음 것 → 이동 뒤 출고 같은 순서가 지켜짐).
@@ -1181,7 +1188,7 @@ document.addEventListener('change', function (e) {
 $('selClr').onclick = function () { S.sel = {}; renderSel(); renderStock(); renderBrowse(); };
 $('selGo').onclick = openOut;
 $('oclose').onclick = closeOut;
-$('osheet').onclick = function (e) { if (e.target === this) closeOut(); };
+$('osheet').onclick = function (e) { if (bgClick(e, this)) closeOut(); };
 $('olist').addEventListener('input', function (e) {
   var k = e.target.getAttribute('data-q'); if (k !== null && S.sel[k]) S.sel[k].qty = e.target.value;
 });
@@ -1242,7 +1249,7 @@ $('pDel').onclick = function () {
   if (confirm('이 ' + ($('pAll').checked ? '품목 전체' : '관리번호') + '의 박스 입수량을 지울까요?')) savePackClick(0);
 };
 $('pclose').onclick = closePack;
-$('psheet').onclick = function (e) { if (e.target === this) closePack(); };
+$('psheet').onclick = function (e) { if (bgClick(e, this)) closePack(); };
 
 /* ---- 재고 실사 (위치 하나씩) ---- */
 S.cnt = null;   // { loc: [구역, 위치], lines: [{ code, name, lot, book, qty: '' | 숫자, extra }] }
@@ -1394,7 +1401,7 @@ function saveCountClick() {
 }
 $('cSave').onclick = saveCountClick;
 $('cclose').onclick = closeCount;
-$('csheet').onclick = function (e) { if (e.target === this) closeCount(); };
+$('csheet').onclick = function (e) { if (bgClick(e, this)) closeCount(); };
 
 /* ---- 품목 등록 (입고 없이) ---- */
 function openItem(preCode) {
@@ -1435,12 +1442,17 @@ function saveItemClick() {
 }
 $('ifab').onclick = function () { openItem(); };
 $('iclose').onclick = closeItem;
-$('isheet').onclick = function (e) { if (e.target === this) closeItem(); };
+$('isheet').onclick = function (e) { if (bgClick(e, this)) closeItem(); };
 $('iCode').addEventListener('input', checkDup);
 $('iSave').onclick = saveItemClick;
 $('itRegBtn').onclick = function () { var q = $('itQ').value.trim(); closeNew(); openItem(/^[A-Za-z0-9-]+$/.test(q) ? q : ''); };
 $('nclose').onclick = closeNew;
-$('nsheet').onclick = function (e) { if (e.target === this) closeNew(); };
+$('nsheet').onclick = function (e) {
+  if (!bgClick(e, this)) return;
+  var typed = S.splits.length || ['nQty', 'nLot', 'nBox', 'nMemo'].some(function (id) { return $(id).value.trim() !== ''; });
+  if (typed && !confirm('입력한 신규 입고를 저장하지 않고 닫을까요?')) return;
+  closeNew();
+};
 $('itQ').addEventListener('input', renderItems);
 $('itList').onclick = function (e) {
   var el = e.target.closest('button'); if (!el) return;
@@ -1488,7 +1500,7 @@ $('blist').onclick = function (e) {
 };
 $('reload').onclick = load;
 $('close').onclick = closeMove;
-$('sheet').onclick = function (e) { if (e.target === this) closeMove(); };
+$('sheet').onclick = function (e) { if (bgClick(e, this)) closeMove(); };
 $('mAll').onclick = function () { $('mQty').value = S.cur[3]; };
 $('mSave').onclick = saveMove;
 
