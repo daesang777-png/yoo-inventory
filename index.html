@@ -9,7 +9,7 @@
  * 이 화면은 GitHub Pages 에서 열리고, 데이터 읽기·저장은 구글 앱스 스크립트 웹앱(doPost)이 합니다.
  * 아래 google.script.run 은 진짜가 아니라, 같은 모양으로 불러 주면 웹앱 주소로 대신 보내는 연결 코드입니다.
  * 웹앱 주소: Apps Script 편집기 → 배포 → 배포 관리 → 웹 앱 URL (끝이 /exec) 를 아래 따옴표 안에 넣으세요. */
-var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y_WiiwfPXULU_oUGbGUpAWAZdrBfRD8QZN71qjwXY3RJg/exec';
+var API_URL = '여기에_웹앱_주소';
 
 (function () {
   function post(fn, args, ok, fail) {
@@ -521,20 +521,73 @@ var loadSeq = 0;
 function load(bg) {
   var my = ++loadSeq;
   $('reload').textContent = bg ? '반영 중…' : '…';
+  S.loading = bg ? 'bg' : 'fg'; qBtn();
   call('getData', [], function (d) {
     if (my !== loadSeq) return;
-    setData(d); $('reload').textContent = '↻ 새로고침';
+    S.loading = false;
+    // 아직 서버로 보내는 중인 저장이 있으면, 그 저장이 빠진 옛 데이터라 쓰지 않음 (다 보낸 뒤 다시 읽음)
+    if (!S.q.length) setData(d);
+    qBtn();
   }, function (m) {
     if (my !== loadSeq) return;
-    $('reload').textContent = '↻ 새로고침';
-    if (bg) toast('저장은 됐지만 화면을 새로 읽지 못했습니다. [새로고침]을 눌러 주세요.');
+    S.loading = false; qBtn();
+    if (bg) toast('화면을 새로 읽지 못했습니다. [새로고침]을 눌러 주세요.');
     else $('list').innerHTML = '<div class="empty">불러오지 못했습니다.<br>' + esc(m) + '</div>';
   });
 }
 /* 저장 성공 뒤: 서버가 전체 데이터를 돌려주면(예전 방식) 바로 쓰고, 아니면 뒤에서 새로 읽음 */
 function afterSave(d) {
-  if (d && d.stock) setData(d); else load(true);
+  if (d && d.stock) setData(d); else if (!S.q.length) load(true);
 }
+
+/* ---- 빠른 저장: 화면 숫자를 먼저 바꾸고, 서버 저장은 뒤에서 순서대로 ----
+ * 저장할 것은 S.q 에 줄을 세워 하나씩 보냄 (앞 저장이 끝나야 다음 것 → 이동 뒤 출고 같은 순서가 지켜짐).
+ * 다 보내면 전체를 다시 읽어 화면을 실제 시트와 맞춤. 실패하면 크게 알리고, 다시 읽어 화면을 되돌림. */
+S.q = []; S.qBusy = false; S.loading = false;
+function qBtn() {
+  $('reload').textContent = S.q.length ? '저장 중 ' + S.q.length + '건…' : S.loading === 'bg' ? '반영 중…' : S.loading ? '…' : '↻ 새로고침';
+}
+function queueSave(fn, args, desc) {
+  S.q.push({ fn: fn, args: args, desc: desc });
+  qBtn(); pumpQ();
+}
+function pumpQ() {
+  if (S.qBusy) return;
+  var job = S.q[0];
+  if (!job) { load(true); return; }
+  S.qBusy = true; qBtn();
+  call(job.fn, job.args, function () {
+    S.q.shift(); S.qBusy = false; pumpQ();
+  }, function (m) {
+    S.q.shift(); S.qBusy = false;
+    alert('⚠ 저장하지 못했습니다\n\n' + job.desc + '\n\n사유: ' + m +
+      '\n\n화면을 실제 재고로 다시 맞춥니다. [입력 기록]에서 확인하고 필요하면 다시 입력해 주세요.');
+    pumpQ();
+  });
+}
+window.addEventListener('beforeunload', function (e) {
+  if (S.q.length) { e.preventDefault(); e.returnValue = '아직 저장 중인 입력이 있습니다.'; return e.returnValue; }
+});
+function zoneOfLoc(loc) {
+  var l = (S.locs || []).filter(function (x) { return x[1] === loc; })[0]; return l ? l[0] : '';
+}
+/* 화면의 재고에 수량을 더하거나 뺌 (없으면 새 줄, 0 이 되면 뺌) */
+function stockAdd(code, name, lot, loc, q) {
+  for (var i = 0; i < S.stock.length; i++) {
+    var r = S.stock[i];
+    if (r[0] === code && r[2] === lot && r[5] === loc) {
+      r[3] += q; if (r[3] <= 0) S.stock.splice(i, 1);
+      return;
+    }
+  }
+  if (q > 0) S.stock.push([code, name, lot, q, zoneOfLoc(loc), loc]);
+}
+function stockSet(code, name, lot, loc, q) {
+  var now = 0;
+  S.stock.forEach(function (r) { if (r[0] === code && r[2] === lot && r[5] === loc) now += r[3]; });
+  stockAdd(code, name, lot, loc, q - now);
+}
+function redraw() { renderSel(); renderStock(); renderBrowse(); }
 
 /* ---- 재고 조회 ---- */
 function renderZones() {
@@ -864,17 +917,11 @@ function saveMove() {
   if (err) { $('mErr').textContent = err; $('mErr').style.display = 'block'; return; }
   var who = $('mWho').value.trim();
   localStorage.setItem('who', who);
-  $('mSave').disabled = true; $('mSave').textContent = '저장 중…';
-  call('saveMove', [{ code: r[0], lot: r[2], from: r[5], qty: qty, to: to[1], who: who, memo: $('mMemo').value }],
-    function (d) {
-      $('mSave').disabled = false; $('mSave').textContent = '이동 저장';
-      closeMove(); afterSave(d);
-      toast('이동: ' + r[5] + ' → ' + to[1] + ' ' + fmt(qty) + '개 저장됨');
-    },
-    function (m) {
-      $('mSave').disabled = false; $('mSave').textContent = '이동 저장';
-      $('mErr').textContent = m; $('mErr').style.display = 'block';
-    });
+  var desc = '이동: ' + r[1] + ' (' + r[0] + ' · ' + r[2] + ')\n' + r[5] + ' → ' + to[1] + ' ' + fmt(qty) + '개';
+  queueSave('saveMove', [{ code: r[0], lot: r[2], from: r[5], qty: qty, to: to[1], who: who, memo: $('mMemo').value }], desc);
+  stockAdd(r[0], r[1], r[2], r[5], -qty); stockAdd(r[0], r[1], r[2], to[1], qty);
+  closeMove(); redraw();
+  toast('이동: ' + r[5] + ' → ' + to[1] + ' ' + fmt(qty) + '개 저장');
 }
 
 /* ---- 신규 입고 ---- */
@@ -985,20 +1032,16 @@ function saveNew() {
   var who = $('nWho').value.trim();
   localStorage.setItem('who', who);
   var total = 0; all.forEach(function (s) { total += s.qty; });
-  var label = $('nSave').textContent;
-  $('nSave').disabled = true; $('nSave').textContent = '저장 중…';
-  call('saveNew', [{ code: code, name: name, lot: lot, pack: pack || '', who: who, memo: $('nMemo').value,
-      splits: all.map(function (s) { return { to: s.to[1], qty: s.qty }; }) }],
-    function (d) {
-      $('nSave').disabled = false;
-      S.splits = []; renderSplits(); closeNew(); afterSave(d);
-      toast(all.length > 1 ? '신규: ' + all.length + '곳에 합계 ' + fmt(total) + '개 입고 저장됨'
-        : '신규: ' + all[0].to[1] + ' 에 ' + fmt(total) + '개 입고 저장됨');
-    },
-    function (m) {
-      $('nSave').disabled = false; $('nSave').textContent = label;
-      nErr(m);
-    });
+  var desc = '신규 입고: ' + name + ' (' + code + ' · ' + lot + ')\n' +
+    all.map(function (s) { return s.to[1] + ' ' + fmt(s.qty) + '개'; }).join(', ');
+  queueSave('saveNew', [{ code: code, name: name, lot: lot, pack: pack || '', who: who, memo: $('nMemo').value,
+      splits: all.map(function (s) { return { to: s.to[1], qty: s.qty }; }) }], desc);
+  all.forEach(function (s) { stockAdd(code, name, lot, s.to[1], s.qty); });
+  if (pack > 0) { S.packs = S.packs || {}; S.packs.k = S.packs.k || {}; S.packs.l = S.packs.l || {}; S.packs.k[code + '|' + lot] = pack; S.packs.l[code] = pack; }
+  if (S.itNew && !(S.items || []).some(function (x) { return x[0] === code; })) S.items.push([code, name]);
+  S.splits = []; renderSplits(); closeNew(); redraw();
+  toast(all.length > 1 ? '신규: ' + all.length + '곳에 합계 ' + fmt(total) + '개 입고 저장'
+    : '신규: ' + all[0].to[1] + ' 에 ' + fmt(total) + '개 입고 저장');
 }
 
 /* ---- 박스 계산 ---- */
@@ -1088,19 +1131,15 @@ function saveOut() {
   if (err) { $('oErr').textContent = err; $('oErr').style.display = 'block'; return; }
   var who = $('oWho').value.trim();
   localStorage.setItem('who', who);
-  var label = $('oSave').textContent;
-  $('oSave').disabled = true; $('oSave').textContent = '저장 중…';
-  call('saveOut', [items, { dest: $('oDest').value, who: who, memo: $('oMemo').value }],
-    function (d) {
-      $('oSave').disabled = false; $('oSave').textContent = label;
-      var total = 0; items.forEach(function (it) { total += it.qty; });
-      S.sel = {}; renderSel(); closeOut(); afterSave(d);
-      toast('출고: ' + items.length + '개 품목, ' + fmt(total) + '개 저장됨');
-    },
-    function (m) {
-      $('oSave').disabled = false; $('oSave').textContent = label;
-      $('oErr').textContent = m; $('oErr').style.display = 'block';
-    });
+  var total = 0, names = {};
+  keys.forEach(function (k) { var r = S.sel[k].r; names[r[0] + '|' + r[2] + '|' + r[5]] = r[1]; });
+  items.forEach(function (it) { total += it.qty; });
+  var desc = '출고 ' + items.length + '개 품목' + ($('oDest').value ? ' (' + $('oDest').value + ')' : '') + '\n' +
+    items.map(function (it) { return it.code + ' · ' + it.lot + ' · ' + it.from + ' ' + fmt(it.qty) + '개'; }).join('\n');
+  queueSave('saveOut', [items, { dest: $('oDest').value, who: who, memo: $('oMemo').value }], desc);
+  items.forEach(function (it) { stockAdd(it.code, names[it.code + '|' + it.lot + '|' + it.from], it.lot, it.from, -it.qty); });
+  S.sel = {}; closeOut(); redraw();
+  toast('출고: ' + items.length + '개 품목, ' + fmt(total) + '개 저장');
 }
 
 /* ---- 이벤트 ---- */
@@ -1189,17 +1228,13 @@ function savePackClick(pack) {
   }
   localStorage.setItem('who', who);
   var all = $('pAll').checked;
-  $('pSave').disabled = true; $('pSave').textContent = '저장 중…';
-  call('savePack', [{ code: r[0], lot: r[2], pack: pack, all: all, who: who }],
-    function (d) {
-      $('pSave').disabled = false; $('pSave').textContent = '입수량 저장';
-      closePack(); afterSave(d);
-      toast(pack ? r[0] + (all ? ' 전체' : ' · ' + r[2]) + ' : ' + pack + '개입 저장됨' : '입수량을 지웠습니다');
-    },
-    function (m) {
-      $('pSave').disabled = false; $('pSave').textContent = '입수량 저장';
-      $('pErr').textContent = m; $('pErr').style.display = 'block';
-    });
+  queueSave('savePack', [{ code: r[0], lot: r[2], pack: pack, all: all, who: who }],
+    '박스 입수량: ' + r[1] + ' (' + r[0] + (all ? ' 전체' : ' · ' + r[2]) + ') → ' + (pack ? pack + '개입' : '지움'));
+  var P = S.packs = S.packs || {}; P.k = P.k || {}; P.c = P.c || {}; P.l = P.l || {};
+  if (all) P.c[r[0]] = pack; else P.k[r[0] + '|' + r[2]] = pack;
+  if (pack > 0) P.l[r[0]] = pack;
+  closePack(); redraw();
+  toast(pack ? r[0] + (all ? ' 전체' : ' · ' + r[2]) + ' : ' + pack + '개입 저장' : '입수량을 지웠습니다');
 }
 $('pPack').addEventListener('input', pHint);
 $('pSave').onclick = function () { savePackClick(); };
@@ -1347,20 +1382,15 @@ function saveCountClick() {
   if (left && !confirm(left + '개 품목은 수량을 넣지 않아 저장하지 않습니다 (재고 그대로).\n입력한 ' + lines.length + '건만 저장할까요?')) return;
   var who = $('cWho').value.trim(); localStorage.setItem('who', who);
   var diff = lines.filter(function (l) { return l.qty !== l.book; }).length, locName = c.loc[1];
-  $('cSave').disabled = true; $('cSave').textContent = '저장 중…';
-  call('saveCount', [locName, lines.map(function (l) { return { code: l.code, lot: l.lot, qty: l.qty }; }), { who: who, memo: $('cMemo').value }],
-    function (d) {
-      $('cSave').disabled = false;
-      afterSave(d);
-      toast('실사 저장: ' + locName + ' ' + lines.length + '건' + (diff ? ' (차이 ' + diff + '건 재고에 반영)' : ' (모두 장부와 같음)'));
-      // 다음 위치를 바로 이어서 할 수 있게 위치만 비움
-      S.cnt = null; ctoPicker.reset('', null); countSetLoc(null); $('cErr').style.display = 'none';
-      $('ctoQ').focus();
-    },
-    function (m) {
-      $('cSave').disabled = false; renderCountSum();
-      $('cErr').textContent = m; $('cErr').style.display = 'block';
-    });
+  var desc = '실사: ' + locName + ' ' + lines.length + '건\n' +
+    lines.map(function (l) { return l.code + ' · ' + l.lot + ' 센 수량 ' + fmt(l.qty); }).join('\n');
+  queueSave('saveCount', [locName, lines.map(function (l) { return { code: l.code, lot: l.lot, qty: l.qty }; }), { who: who, memo: $('cMemo').value }], desc);
+  lines.forEach(function (l) { stockSet(l.code, l.name, l.lot, locName, l.qty); });
+  redraw();
+  toast('실사 저장: ' + locName + ' ' + lines.length + '건' + (diff ? ' (차이 ' + diff + '건 재고에 반영)' : ' (모두 장부와 같음)'));
+  // 다음 위치를 바로 이어서 할 수 있게 위치만 비움
+  S.cnt = null; ctoPicker.reset('', null); countSetLoc(null); $('cErr').style.display = 'none';
+  $('ctoQ').focus();
 }
 $('cSave').onclick = saveCountClick;
 $('cclose').onclick = closeCount;
@@ -1395,20 +1425,13 @@ function saveItemClick() {
   var err = !code ? '품목코드를 입력해 주세요.' : !name ? '품목명을 입력해 주세요.' : checkDup() ? '이미 있는 품목입니다: ' + checkDup().name : '';
   if (err) { $('iErr').textContent = err; $('iErr').style.display = 'block'; return; }
   localStorage.setItem('who', who);
-  $('iSave').disabled = true; $('iSave').textContent = '저장 중…';
-  call('saveItem', [{ code: code, name: name, who: who, memo: $('iMemo').value }],
-    function (d) {
-      $('iSave').disabled = false; $('iSave').textContent = '품목 등록';
-      // 새로 읽기 전에도 중복 확인·최근 목록에 바로 보이게 먼저 넣어 둠
-      if (!(d && d.stock)) { S.items.push([code, name]); S.regs.unshift([code, name, '', who]); }
-      afterSave(d); toast('품목 등록됨: ' + code);
-      // 연달아 등록할 수 있게 창은 열어 둠
-      $('iCode').value = ''; $('iName').value = ''; $('iMemo').value = ''; checkDup(); renderRegs(); $('iCode').focus();
-    },
-    function (m) {
-      $('iSave').disabled = false; $('iSave').textContent = '품목 등록';
-      $('iErr').textContent = m; $('iErr').style.display = 'block';
-    });
+  queueSave('saveItem', [{ code: code, name: name, who: who, memo: $('iMemo').value }], '품목 등록: ' + code + ' ' + name);
+  S.items = S.items || []; S.regs = S.regs || [];
+  S.items.push([code, name]); S.regs.unshift([code, name, '', who]);
+  toast('품목 등록: ' + code);
+  // 연달아 등록할 수 있게 창은 열어 둠
+  $('iErr').style.display = 'none';
+  $('iCode').value = ''; $('iName').value = ''; $('iMemo').value = ''; checkDup(); renderRegs(); $('iCode').focus();
 }
 $('ifab').onclick = function () { openItem(); };
 $('iclose').onclick = closeItem;
