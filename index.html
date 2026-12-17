@@ -9,7 +9,7 @@
  * 이 화면은 GitHub Pages 에서 열리고, 데이터 읽기·저장은 구글 앱스 스크립트 웹앱(doPost)이 합니다.
  * 아래 google.script.run 은 진짜가 아니라, 같은 모양으로 불러 주면 웹앱 주소로 대신 보내는 연결 코드입니다.
  * 웹앱 주소: Apps Script 편집기 → 배포 → 배포 관리 → 웹 앱 URL (끝이 /exec) 를 아래 따옴표 안에 넣으세요. */
-var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y_WiiwfPXULU_oUGbGUpAWAZdrBfRD8QZN71qjwXY3RJg/exec';
+var API_URL = '여기에_웹앱_주소';
 
 (function () {
   function post(fn, args, ok, fail) {
@@ -515,10 +515,25 @@ function setData(d) {
   if (d.pending > 0) { p.textContent = d.pending; p.style.display = 'inline-block'; } else { p.style.display = 'none'; }
   renderStock(); renderMoves(); renderBrowse();
 }
-function load() {
-  $('reload').textContent = '…';
-  call('getData', [], function (d) { setData(d); $('reload').textContent = '↻ 새로고침'; },
-    function (m) { $('reload').textContent = '↻ 새로고침'; $('list').innerHTML = '<div class="empty">불러오지 못했습니다.<br>' + esc(m) + '</div>'; });
+/* 불러오기. 여러 번 겹쳐 불러도 마지막 요청의 결과만 화면에 씀.
+ * bg = 저장 뒤 뒤에서 새로고침할 때: 실패해도 목록을 지우지 않고 알림만 */
+var loadSeq = 0;
+function load(bg) {
+  var my = ++loadSeq;
+  $('reload').textContent = bg ? '반영 중…' : '…';
+  call('getData', [], function (d) {
+    if (my !== loadSeq) return;
+    setData(d); $('reload').textContent = '↻ 새로고침';
+  }, function (m) {
+    if (my !== loadSeq) return;
+    $('reload').textContent = '↻ 새로고침';
+    if (bg) toast('저장은 됐지만 화면을 새로 읽지 못했습니다. [새로고침]을 눌러 주세요.');
+    else $('list').innerHTML = '<div class="empty">불러오지 못했습니다.<br>' + esc(m) + '</div>';
+  });
+}
+/* 저장 성공 뒤: 서버가 전체 데이터를 돌려주면(예전 방식) 바로 쓰고, 아니면 뒤에서 새로 읽음 */
+function afterSave(d) {
+  if (d && d.stock) setData(d); else load(true);
 }
 
 /* ---- 재고 조회 ---- */
@@ -853,7 +868,7 @@ function saveMove() {
   call('saveMove', [{ code: r[0], lot: r[2], from: r[5], qty: qty, to: to[1], who: who, memo: $('mMemo').value }],
     function (d) {
       $('mSave').disabled = false; $('mSave').textContent = '이동 저장';
-      closeMove(); setData(d);
+      closeMove(); afterSave(d);
       toast('이동: ' + r[5] + ' → ' + to[1] + ' ' + fmt(qty) + '개 저장됨');
     },
     function (m) {
@@ -976,7 +991,7 @@ function saveNew() {
       splits: all.map(function (s) { return { to: s.to[1], qty: s.qty }; }) }],
     function (d) {
       $('nSave').disabled = false;
-      S.splits = []; renderSplits(); closeNew(); setData(d);
+      S.splits = []; renderSplits(); closeNew(); afterSave(d);
       toast(all.length > 1 ? '신규: ' + all.length + '곳에 합계 ' + fmt(total) + '개 입고 저장됨'
         : '신규: ' + all[0].to[1] + ' 에 ' + fmt(total) + '개 입고 저장됨');
     },
@@ -1079,7 +1094,7 @@ function saveOut() {
     function (d) {
       $('oSave').disabled = false; $('oSave').textContent = label;
       var total = 0; items.forEach(function (it) { total += it.qty; });
-      S.sel = {}; renderSel(); closeOut(); setData(d);
+      S.sel = {}; renderSel(); closeOut(); afterSave(d);
       toast('출고: ' + items.length + '개 품목, ' + fmt(total) + '개 저장됨');
     },
     function (m) {
@@ -1113,7 +1128,7 @@ $('mlist').onclick = function (e) {
     ' 기록이 새로 생기니, 그것도 WMS에 입력해 주세요.';
   if (!confirm(msg)) return;
   call('cancelRecord', [m.kind, m.row, [m.loc, m.code, m.lot, m.qty, m.f].join('|'), localStorage.getItem('who') || ''],
-    function (d) { setData(d); toast(m.done ? '취소했습니다 · 되돌리는 기록을 새로 만들었습니다' : '취소했습니다'); });
+    function (d) { afterSave(d); toast(m.done ? '취소했습니다 · 되돌리는 기록을 새로 만들었습니다' : '취소했습니다'); });
 };
 /* ---- 출고: 체크해서 여러 품목 ---- */
 document.addEventListener('change', function (e) {
@@ -1178,7 +1193,7 @@ function savePackClick(pack) {
   call('savePack', [{ code: r[0], lot: r[2], pack: pack, all: all, who: who }],
     function (d) {
       $('pSave').disabled = false; $('pSave').textContent = '입수량 저장';
-      closePack(); setData(d);
+      closePack(); afterSave(d);
       toast(pack ? r[0] + (all ? ' 전체' : ' · ' + r[2]) + ' : ' + pack + '개입 저장됨' : '입수량을 지웠습니다');
     },
     function (m) {
@@ -1336,7 +1351,7 @@ function saveCountClick() {
   call('saveCount', [locName, lines.map(function (l) { return { code: l.code, lot: l.lot, qty: l.qty }; }), { who: who, memo: $('cMemo').value }],
     function (d) {
       $('cSave').disabled = false;
-      setData(d);
+      afterSave(d);
       toast('실사 저장: ' + locName + ' ' + lines.length + '건' + (diff ? ' (차이 ' + diff + '건 재고에 반영)' : ' (모두 장부와 같음)'));
       // 다음 위치를 바로 이어서 할 수 있게 위치만 비움
       S.cnt = null; ctoPicker.reset('', null); countSetLoc(null); $('cErr').style.display = 'none';
@@ -1384,7 +1399,9 @@ function saveItemClick() {
   call('saveItem', [{ code: code, name: name, who: who, memo: $('iMemo').value }],
     function (d) {
       $('iSave').disabled = false; $('iSave').textContent = '품목 등록';
-      setData(d); toast('품목 등록됨: ' + code);
+      // 새로 읽기 전에도 중복 확인·최근 목록에 바로 보이게 먼저 넣어 둠
+      if (!(d && d.stock)) { S.items.push([code, name]); S.regs.unshift([code, name, '', who]); }
+      afterSave(d); toast('품목 등록됨: ' + code);
       // 연달아 등록할 수 있게 창은 열어 둠
       $('iCode').value = ''; $('iName').value = ''; $('iMemo').value = ''; checkDup(); renderRegs(); $('iCode').focus();
     },
