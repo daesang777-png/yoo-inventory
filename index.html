@@ -335,13 +335,15 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
       <button class="linkbtn" id="cAllSame">세지 않은 품목 모두 "장부와 같음"</button>
       <div class="cadd">
         <div class="caddh">＋ 장부에 없는 품목이 있으면</div>
+        <div class="tip">관리번호를 모르면 비워 두세요. '관리번호 없음'으로 기록됩니다.</div>
         <div id="cAddPicked" class="picked" style="display:none;align-items:flex-start"><div style="min-width:0"><div class="nm" id="cAddName"></div><div class="meta" id="cAddCode"></div></div><button id="cAddClear">바꾸기</button></div>
         <div id="cAddPick">
           <input class="t" id="cAddQ" type="search" placeholder="품목코드나 품목명 검색" autocomplete="off">
           <div class="sugg items" id="cAddList"></div>
         </div>
         <div class="inrow" style="margin-top:6px">
-          <input class="t" id="cAddLot" placeholder="관리번호" autocomplete="off">
+          <input class="t" id="cAddLot" placeholder="관리번호 (선택)" autocomplete="off" style="min-width:0">
+          <input class="t" id="cAddQty" type="number" inputmode="numeric" min="1" step="1" placeholder="센 수량" style="min-width:0">
           <button class="allbtn" id="cAddBtn">추가</button>
         </div>
       </div>
@@ -1284,14 +1286,14 @@ function closeCount() {
   if (countFilled() && !confirm('입력한 실사 수량을 저장하지 않고 닫을까요?')) return;
   S.cnt = null; $('csheet').classList.remove('on');
 }
-function countFilled() { return !!(S.cnt && S.cnt.lines.some(function (l) { return l.qty !== ''; })); }
+function countFilled() { return !!(S.cnt && (S.cAdd || $('cAddQty').value.trim() !== '')) || !!(S.cnt && S.cnt.lines.some(function (l) { return l.qty !== ''; })); }
 function countSetLoc(l) {
   if (S.cnt && l && S.cnt.loc && S.cnt.loc[1] === l[1]) return;
   if (!l) { S.cnt = null; $('cMain').style.display = 'none'; return; }
   var rows = S.stock.filter(function (r) { return r[5] === l[1] && r[4] === l[0] && r[3] !== 0; });
   rows.sort(function (x, y) { return x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0; });
   S.cnt = { loc: l, lines: rows.map(function (r) { return { code: r[0], name: r[1], lot: r[2], book: r[3], qty: '', extra: false }; }) };
-  S.cAdd = null; $('cAddQ').value = ''; $('cAddLot').value = ''; showCAdd(); renderCAdd();
+  S.cAdd = null; $('cAddQ').value = ''; $('cAddLot').value = ''; $('cAddQty').value = ''; showCAdd(); renderCAdd();
   $('cMain').style.display = 'block';
   renderCount();
 }
@@ -1388,20 +1390,30 @@ $('cAddList').onclick = function (e) {
   S.cAdd = itemList().filter(function (it) { return it.code === c; })[0] || null; showCAdd(); $('cAddLot').focus();
 };
 $('cAddClear').onclick = function () { S.cAdd = null; showCAdd(); $('cAddQ').focus(); };
-$('cAddBtn').onclick = function () {
-  var lot = $('cAddLot').value.trim();
-  if (!S.cAdd) { $('cErr').textContent = '추가할 품목을 골라 주세요.'; $('cErr').style.display = 'block'; return; }
-  if (!lot) { $('cErr').textContent = '관리번호를 입력해 주세요.'; $('cErr').style.display = 'block'; return; }
+/* 관리번호를 비우면 이 글자로 기록함. 빈칸으로 저장하면 시트의 '현재 재고' 수식이 그 줄을 빼 버리기 때문 */
+var NO_LOT = '관리번호 없음';
+function cErr(m) { $('cErr').textContent = m; $('cErr').style.display = m ? 'block' : 'none'; }
+/* 추가 칸의 품목을 실사 목록에 넣음. 넣었으면 true */
+function addCountLine() {
+  var lot = $('cAddLot').value.trim() || NO_LOT, qt = $('cAddQty').value.trim(), qty = Number(qt);
+  if (!S.cAdd) { cErr('추가할 품목을 골라 주세요.'); return false; }
+  if (!qt || !(qty > 0) || Math.floor(qty) !== qty) { cErr('추가할 품목의 센 수량을 1 이상의 정수로 입력해 주세요.'); $('cAddQty').focus(); return false; }
   var dup = S.cnt.lines.filter(function (l) { return l.code === S.cAdd.code && l.lot === lot; })[0];
-  if (dup) { $('cErr').textContent = '이미 목록에 있는 품목·관리번호입니다. 그 줄에 수량을 넣으세요.'; $('cErr').style.display = 'block'; return; }
-  $('cErr').style.display = 'none';
-  S.cnt.lines.push({ code: S.cAdd.code, name: S.cAdd.name, lot: lot, book: 0, qty: '', extra: true });
-  S.cAdd = null; $('cAddQ').value = ''; $('cAddLot').value = ''; showCAdd(); renderCAdd();
+  if (dup) { cErr('이미 목록에 있는 품목·관리번호입니다 (' + lot + '). 위 목록의 그 줄에 수량을 넣으세요.'); return false; }
+  cErr('');
+  S.cnt.lines.push({ code: S.cAdd.code, name: S.cAdd.name, lot: lot, book: 0, qty: qty, extra: true });
+  S.cAdd = null; $('cAddQ').value = ''; $('cAddLot').value = ''; $('cAddQty').value = ''; showCAdd(); renderCAdd();
   renderCount();
-  var q = document.querySelector('[data-cq="' + (S.cnt.lines.length - 1) + '"]'); if (q) q.focus();
+  return true;
+}
+$('cAddBtn').onclick = function () {
+  if (addCountLine()) { toast('실사 목록에 추가했습니다. [실사 저장]을 눌러야 저장됩니다.'); $('cAddQ').focus(); }
 };
+$('cAddQty').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('cAddBtn').click(); } });
 function saveCountClick() {
   var c = S.cnt; if (!c) return;
+  // [추가]를 누르지 않고 바로 저장해도 입력해 둔 품목이 빠지지 않게 먼저 목록에 넣음
+  if ((S.cAdd || $('cAddQty').value.trim() !== '') && !addCountLine()) return;
   var lines = c.lines.filter(function (l) { return l.qty !== ''; });
   var left = c.lines.length - lines.length;
   if (!lines.length) { $('cErr').textContent = '센 수량을 하나 이상 입력해 주세요. (없는 품목은 0)'; $('cErr').style.display = 'block'; return; }
