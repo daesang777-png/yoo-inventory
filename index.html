@@ -235,6 +235,33 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
   .newtag2 { display:inline-block; font-size:12px; font-weight:800; background:var(--ct2); color:var(--ct); border-radius:6px; padding:1px 6px; margin-right:4px; }
   .xlbtn { margin:-4px 0 14px; width:100%; border:0; color:#fff; background:var(--ct); border-radius:10px; padding:12px; font-size:16px; font-weight:700; }
   .xmsg { margin-top:14px; background:var(--ct2); color:var(--ct); border-radius:10px; padding:10px 12px; font-size:15px; display:none; }
+  /* 실사 탭 */
+  body.tc .fab, body.tc .fab2, body.tc .selbar { display:none !important; }
+  .tcset { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:10px; }
+  .tcrow { display:flex; align-items:center; gap:8px; }
+  .tcrow > span { color:var(--sub); font-size:14px; flex:none; }
+  .tcrow .t { padding:8px 10px; font-size:16px; min-width:0; }
+  .tcrow .allbtn { height:40px; white-space:nowrap; }
+  .tcbar { height:10px; background:#e6ebe9; border-radius:5px; overflow:hidden; margin:10px 0 6px; }
+  .tcbar i { display:block; height:100%; background:var(--ct); }
+  .tcp { font-size:14px; color:var(--sub); } .tcp b { color:var(--ct); font-size:18px; }
+  .tcf { display:flex; gap:8px; margin:4px 0 10px; }
+  .tcf select { flex:none; max-width:38%; font-size:16px; padding:10px 8px; border:2px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
+  .tcact { display:flex; gap:8px; margin-bottom:12px; }
+  .tcact button { flex:1; border:1.5px solid var(--ct); color:var(--ct); background:#fff; border-radius:10px; padding:10px 6px; font-size:15px; font-weight:700; }
+  .tcact button.on { background:var(--ct); color:#fff; }
+  .tl { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:8px; }
+  .tl.open { border:2px solid var(--ct); }
+  .tl.done { background:#f0f8f5; }
+  .tlh { display:flex; align-items:center; gap:8px; width:100%; border:0; background:none; padding:12px; text-align:left; font-size:15px; color:var(--ink); }
+  .tlh b { font-size:17px; flex:none; } .tlh .s { color:var(--sub); font-size:13px; flex:1; min-width:0; }
+  .tlh .st { flex:none; } .st.dn { background:#d3efe2; color:#14664a; } .st.td { background:#eceeed; color:#5f6562; }
+  .tlb { padding:0 12px 12px; }
+  .tlb .cl .allbtn { height:44px; }
+  .tlb .cnted { color:var(--ct); font-size:13px; font-weight:700; margin-top:4px; }
+  .tlb .two { display:flex; gap:8px; margin:4px 0 8px; }
+  .tlb .two button { flex:1; border:1.5px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:10px 6px; font-size:14px; font-weight:700; }
+  .tlb .save { margin-top:4px; }
   .cadd { margin-top:14px; border-top:1px dashed var(--line); padding-top:10px; }
   .caddh { font-weight:800; color:var(--ct); font-size:15px; margin-bottom:6px; }
   .pkbtn { display:flex; align-items:center; gap:7px; margin-top:6px; padding:4px 0; border:0; background:none; color:#8a5a22; font-size:14px; font-weight:700; text-align:left; }
@@ -275,6 +302,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
   <div class="tabs">
     <button id="tabStock" class="on">재고 조회</button>
     <button id="tabBrowse">창고별</button>
+    <button id="tabCount">실사</button>
     <button id="tabMoves">입력 기록<span class="badge" id="pend" style="display:none"></span></button>
   </div>
 </header>
@@ -292,6 +320,11 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
 <main id="vBrowse" style="display:none">
   <div class="crumb" id="crumb"></div>
   <div id="blist"></div>
+</main>
+
+<main id="vCount" style="display:none">
+  <div id="tcTop"></div>
+  <div id="tcList"></div>
 </main>
 
 <main id="vMoves" style="display:none">
@@ -316,6 +349,24 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
     <div class="err" id="xErr"></div>
     <div class="xmsg" id="xMsg"></div>
     <button class="save ct" id="xGo">엑셀 받기</button>
+  </div>
+</div>
+
+<div class="sheet" id="asheet">
+  <div class="panel">
+    <h2>장부에 없는 품목 추가<button id="aclose" aria-label="닫기">×</button></h2>
+    <div class="tip"><b id="aLoc"></b> 에 실제로 있는데 목록에 없는 품목을 넣습니다. 관리번호를 모르면 비워 두세요.</div>
+    <div id="aPicked" class="picked" style="display:none;align-items:flex-start"><div style="min-width:0"><div class="nm" id="aName"></div><div class="meta" id="aCode"></div></div><button id="aClear">바꾸기</button></div>
+    <div id="aPick">
+      <input class="t" id="aQ" type="search" placeholder="품목코드나 품목명 검색" autocomplete="off">
+      <div class="sugg items" id="aList"></div>
+    </div>
+    <div class="inrow two">
+      <div><label class="f">관리번호 <span>(선택)</span></label><input class="t" id="aLot" autocomplete="off"></div>
+      <div><label class="f">센 수량</label><input class="t" id="aQty" type="number" inputmode="numeric" min="1" step="1"></div>
+    </div>
+    <div class="err" id="aErr"></div>
+    <button class="save ct" id="aSave">목록에 추가</button>
   </div>
 </div>
 
@@ -525,7 +576,7 @@ function call(fn, args, ok, fail) {
 }
 
 function setData(d) {
-  S.stock = d.stock; S.locs = d.locs; S.moves = d.moves; S.pending = d.pending; S.packs = d.packs || {}; S.items = d.items || []; S.regs = d.regs || [];
+  S.stock = d.stock; S.locs = d.locs; S.moves = d.moves; S.pending = d.pending; S.packs = d.packs || {}; S.items = d.items || []; S.regs = d.regs || []; tcSet(d.count);
   // 새로 읽은 재고로 선택 목록을 맞춤 (없어진 줄은 빼고, 수량은 새 값으로)
   var keep = {};
   S.stock.forEach(function (r) { var k = skey(r); if (S.sel[k] && r[3] > 0) keep[k] = { r: r, qty: S.sel[k].qty }; });
@@ -533,7 +584,7 @@ function setData(d) {
   $('ver').textContent = d.version + ' · ' + d.at;
   var p = $('pend');
   if (d.pending > 0) { p.textContent = d.pending; p.style.display = 'inline-block'; } else { p.style.display = 'none'; }
-  renderStock(); renderMoves(); renderBrowse();
+  renderStock(); renderMoves(); renderBrowse(); tcRender();
 }
 /* 불러오기. 여러 번 겹쳐 불러도 마지막 요청의 결과만 화면에 씀.
  * bg = 저장 뒤 뒤에서 새로고침할 때: 실패해도 목록을 지우지 않고 알림만 */
@@ -593,7 +644,7 @@ function pumpQ() {
   });
 }
 window.addEventListener('beforeunload', function (e) {
-  if (S.q.length) { e.preventDefault(); e.returnValue = '아직 저장 중인 입력이 있습니다.'; return e.returnValue; }
+  if (S.q.length || tcHasDraft()) { e.preventDefault(); e.returnValue = '아직 저장하지 않은 입력이 있습니다.'; return e.returnValue; }
 });
 function zoneOfLoc(loc) {
   var l = (S.locs || []).filter(function (x) { return x[1] === loc; })[0]; return l ? l[0] : '';
@@ -614,7 +665,7 @@ function stockSet(code, name, lot, loc, q) {
   S.stock.forEach(function (r) { if (r[0] === code && r[2] === lot && r[5] === loc) now += r[3]; });
   stockAdd(code, name, lot, loc, q - now);
 }
-function redraw() { renderSel(); renderStock(); renderBrowse(); }
+function redraw() { renderSel(); renderStock(); renderBrowse(); tcRender(); }
 
 /* ---- 재고 조회 ---- */
 function renderZones() {
@@ -1434,6 +1485,263 @@ $('cSave').onclick = saveCountClick;
 $('cclose').onclick = closeCount;
 $('csheet').onclick = function (e) { if (bgClick(e, this)) closeCount(); };
 
+/* ---- 실사 탭: 위치 목록에서 바로 실사 ----
+ * 완료 기준: 실사 시작일 뒤로, 그 위치의 장부 품목을 모두 실사했으면 완료. 빈 위치는 [비어 있음 확인].
+ * 실사 기록에서 바로 계산하므로 개별 실사도 반영되고, 기록을 취소하면 완료도 풀림 */
+S.tc = null;                 // { start: 'yyyy-MM-dd' | '' }. 서버가 예전 버전이면 null
+S.tm = {}; S.te = {};        // 실사한 줄 { 위치: { '코드|관리번호': {qty, who, at} } }, 비어 있음 확인 { 위치: {who, at} }
+S.td = {};                   // 아직 저장 안 한 입력 { 위치: { q: { '코드|관리번호': 수량 }, extra: [{code, name, lot}] } }
+S.tf = { zone: '전체', rack: '', q: '', left: false, open: null, setStart: false };
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function tcSet(c) {
+  S.tc = c ? { start: c.start } : null; S.tm = {}; S.te = {};
+  if (!c) return;
+  c.done.forEach(function (r) { (S.tm[r[0]] = S.tm[r[0]] || {})[r[1] + '|' + r[2]] = { qty: r[3], who: r[4], at: r[5] }; });
+  c.empty.forEach(function (r) { S.te[r[0]] = { who: r[1], at: r[2] }; });
+}
+function tcHasDraft() {
+  return Object.keys(S.td).some(function (l) { return S.td[l].extra.length || Object.keys(S.td[l].q).length; });
+}
+function tcDraft(loc) { return S.td[loc] || (S.td[loc] = { q: {}, extra: [] }); }
+function tcByLoc() {
+  var m = {}; S.stock.forEach(function (r) { if (r[3] !== 0) (m[r[5]] = m[r[5]] || []).push(r); }); return m;
+}
+function tcStatus(loc, rows) {
+  var cm = S.tm[loc] || {}, c = 0, last = null, ks = Object.keys(cm);
+  ks.forEach(function (k) { if (!last || cm[k].at > last.at) last = cm[k]; });
+  if (!rows.length) {
+    var e = S.te[loc];
+    return ks.length || e ? { s: 'done', n: 0, c: 0, last: e && (!last || e.at > last.at) ? e : last, empty: !!e } : { s: 'todo', n: 0, c: 0 };
+  }
+  rows.forEach(function (r) { if (has(cm, r[0] + '|' + r[2])) c++; });
+  return { s: c === rows.length ? 'done' : c ? 'part' : 'todo', n: rows.length, c: c, last: last };
+}
+function tcLocs() {
+  return S.locs.slice().sort(function (a, b) {
+    var x = locKey(a[0], a[1]), y = locKey(b[0], b[1]);
+    for (var i = 0; i < x.length; i++) { if (x[i] < y[i]) return -1; if (x[i] > y[i]) return 1; }
+    return 0;
+  });
+}
+function tcView(by) {
+  var f = S.tf, toks = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return tcLocs().filter(function (l) {
+    if (f.zone !== '전체' && l[0] !== f.zone) return false;
+    if (f.rack && parseLoc(l[1]).rack !== f.rack) return false;
+    var rows = by[l[1]] || [];
+    if (f.left && l[1] !== f.open && tcStatus(l[1], rows).s === 'done') return false;
+    if (!toks.length) return true;
+    var hay = (l[1] + ' ' + rows.map(function (r) { return r[0] + ' ' + r[1] + ' ' + r[2]; }).join(' ')).toLowerCase();
+    return toks.every(function (t) { return hay.indexOf(t) >= 0; });
+  });
+}
+/* 입력하는 중에 화면을 다시 그리면 글자와 키보드가 사라지므로, 입력이 끝난 뒤로 미룸 */
+var tcLater = false, tcDown = false;
+function tcTyping() { var a = document.activeElement; return !!(a && a.tagName !== 'BUTTON' && a.closest && a.closest('#vCount') && /^(INPUT|SELECT)$/.test(a.tagName)); }
+function tcRender(force) {
+  if (S.tab !== 'Count') return;
+  if (!force && (tcTyping() || tcDown)) { tcLater = true; return; }
+  tcLater = false; tcTop(); tcList();
+}
+function tcFlush() { setTimeout(function () { if (tcLater) tcRender(); }, 400); }
+document.addEventListener('pointerdown', function () { tcDown = true; }, true);
+['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { tcDown = false; tcFlush(); }, true); });
+$('vCount').addEventListener('focusout', tcFlush);
+
+function tcTop() {
+  var f = S.tf;
+  if (!S.tc) {
+    $('tcTop').innerHTML = '<div class="empty">' + (S.locs.length ? '실사 탭을 쓰려면 Apps Script 코드를 v28로 바꾸고<br>[배포 관리 → 새 버전]으로 배포해 주세요.' : '불러오는 중…') + '</div>'; return;
+  }
+  if (!S.tc.start || f.setStart) {
+    $('tcTop').innerHTML = '<div class="tcset"><div class="nm">실사 시작일</div><div class="tip" style="margin:4px 0 8px">이 날짜부터 실사한 위치만 완료로 셉니다. 한 사람이 정하면 모두에게 똑같이 적용됩니다.</div>' +
+      '<div class="tcrow"><input class="t" type="date" id="tcStart" value="' + esc(S.tc.start || tcToday()) + '"><button class="allbtn" data-t="start">정하기</button>' +
+      (S.tc.start ? '<button class="allbtn" data-t="startx">닫기</button>' : '') + '</div></div>';
+    if (!S.tc.start) return;
+  } else $('tcTop').innerHTML = '';
+  var by = tcByLoc(), Z = {}, racks = {};
+  S.locs.forEach(function (l) {
+    var d = tcStatus(l[1], by[l[1]] || []).s === 'done' ? 1 : 0;
+    ['전체', l[0]].forEach(function (z) { Z[z] = Z[z] || [0, 0]; Z[z][0] += d; Z[z][1]++; });
+    var r = parseLoc(l[1]).rack; if (r && l[0] === f.zone) racks[r] = 1;
+  });
+  var a = Z[f.zone] || [0, 0], pct = a[1] ? Math.floor(a[0] / a[1] * 100) : 0;
+  $('tcTop').innerHTML += '<div class="tcset"><div class="tcrow"><span>담당자</span><input class="t" id="tcWho" placeholder="이름" value="' + esc(localStorage.getItem('who') || '') + '">' +
+    (f.setStart ? '' : '<button class="allbtn" data-t="edit">시작일 ' + esc(S.tc.start.slice(5).replace('-', '/')) + '</button>') + '</div>' +
+    '<div class="tcbar"><i style="width:' + pct + '%"></i></div><div class="tcp">' + esc(f.zone) + ' <b>' + fmt(a[0]) + '</b> / ' + fmt(a[1]) + '곳 완료 (' + pct + '%) · 남은 곳 ' + fmt(a[1] - a[0]) + '</div></div>' +
+    '<div class="chips">' + ZONES.map(function (z) { var c = Z[z] || [0, 0]; return '<button data-tz="' + esc(z) + '"' + (z === f.zone ? ' class="on"' : '') + '>' + esc(z.replace(' 창고', '')) + ' ' + c[0] + '/' + c[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="tcf"><input class="t" id="tcQ" type="search" placeholder="위치, 품목 검색" autocomplete="off" value="' + esc(f.q) + '">' +
+    (Object.keys(racks).length ? '<select id="tcRack"><option value="">랙 전체</option>' + Object.keys(racks).sort().map(function (r) { return '<option' + (r === f.rack ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select>' : '') + '</div>' +
+    '<div class="tcact"><button data-t="left"' + (f.left ? ' class="on"' : '') + '>남은 곳만 보기</button><button data-t="one">개별 실사</button><button data-t="xl">⬇ 엑셀 받기</button></div>';
+}
+function tcToday() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function tcList() {
+  if (!S.tc || !S.tc.start) { $('tcList').innerHTML = ''; return; }
+  var by = tcByLoc(), v = tcView(by);
+  $('tcList').innerHTML = v.length ? v.map(function (l) { return tcRow(l, by[l[1]] || []); }).join('') :
+    '<div class="empty">' + (S.tf.left && !S.tf.q ? '남은 위치가 없습니다. 모두 완료했습니다.' : '맞는 위치가 없습니다.') + '</div>';
+}
+function tcRow(l, rows) {
+  var loc = l[1], t = tcStatus(loc, rows), d = S.td[loc], ex = d ? d.extra.length : 0, open = S.tf.open === loc;
+  var dirty = d && (ex || Object.keys(d.q).length), q = 0; rows.forEach(function (r) { q += r[3]; });
+  var badge = dirty ? '<span class="st wait">저장 전</span>' : t.s === 'done' ? '<span class="st dn">✓ 완료</span>' : t.s === 'part' ? '<span class="st wait">' + t.c + '/' + t.n + ' 실사</span>' : '<span class="st td">미실사</span>';
+  var sub = (rows.length ? rows.length + '품목 · ' + fmt(q) + '개' : '비어 있음') + (t.last ? '<br>' + esc(t.last.at.slice(5)) + (t.last.who ? ' ' + esc(t.last.who) : '') : '');
+  return '<div class="tl ' + (t.s === 'done' ? 'done' : '') + (open ? ' open' : '') + '" data-tl="' + esc(loc) + '"><button class="tlh" data-t="open"><b>' + esc(loc) + '</b><span class="s">' + sub + '</span>' + badge + '</button>' +
+    (open ? '<div class="tlb">' + tcBody(loc, rows, t) + '</div>' : '') + '</div>';
+}
+function tcLines(loc, rows) {
+  var d = S.td[loc];
+  return rows.slice().sort(function (x, y) { return x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0; }).map(function (r) { return { code: r[0], name: r[1], lot: r[2], book: r[3], extra: false }; })
+    .concat((d ? d.extra : []).filter(function (e) { return !rows.some(function (r) { return r[0] === e.code && r[2] === e.lot; }); })
+      .map(function (e) { return { code: e.code, name: e.name, lot: e.lot, book: 0, extra: true }; }))
+    .map(function (x) { x.k = x.code + '|' + x.lot; x.qty = d && has(d.q, x.k) ? d.q[x.k] : ''; return x; });
+}
+function tcBody(loc, rows, t) {
+  var L = tcLines(loc, rows), cm = S.tm[loc] || {};
+  if (!L.length) {
+    return t.empty ? '<div class="tip">비어 있음을 확인했습니다.</div><div class="two"><button data-t="add">＋ 품목 추가</button><button data-t="unempty">확인 취소</button></div>'
+      : '<div class="tip">장부에 재고가 없는 위치입니다.</div><div class="two"><button data-t="add">＋ 물건이 있음 (품목 추가)</button></div><button class="save ct" data-t="empty">비어 있음 확인</button>';
+  }
+  return L.map(function (l) {
+    var p = packOf(l.code, l.lot), R = lineRes(l), b = '', rest = '', c = cm[l.k];
+    if (p && l.qty !== '') { b = Math.floor(l.qty / p); rest = l.qty - b * p; }
+    return '<div class="cl ' + R.cls + '" data-k="' + esc(l.k) + '" data-b="' + l.book + '" data-p="' + p + '"><div class="top2"><div class="nm">' + (l.extra ? '<span class="newtag2">추가</span>' : '') + esc(l.name || l.code) + '</div>' +
+      (l.extra ? '<button class="rm" data-t="rm" aria-label="빼기">×</button>' : '') + '</div><div class="meta">' + esc(l.code) + ' · ' + esc(l.lot) + '</div>' +
+      '<div class="book">장부 <b>' + fmt(l.book) + '</b>개' + (p && l.book > 0 ? ' (' + boxText(l.book, p) + ')' : '') + '</div>' +
+      (c ? '<div class="cnted">✓ 실사함 ' + fmt(c.qty) + '개 · ' + esc(c.at.slice(5)) + (c.who ? ' ' + esc(c.who) : '') + '</div>' : '') +
+      '<div class="inrow"><input class="t" type="number" inputmode="numeric" min="0" step="1" data-i="q" placeholder="' + (c ? '다시 셀 때만 입력' : '센 수량') + '" value="' + l.qty + '">' +
+      (l.extra ? '' : '<button class="allbtn" data-t="same">같음</button>') + '</div>' +
+      (p ? '<div class="bxin">박스 <input type="number" inputmode="numeric" min="0" data-i="b" value="' + b + '"> × ' + fmt(p) + ' + 낱개 <input type="number" inputmode="numeric" min="0" data-i="r" value="' + rest + '"></div>' : '') +
+      '<div class="res ' + R.c + '">' + R.txt + '</div></div>';
+  }).join('') + '<div class="two"><button data-t="all">나머지 모두 장부와 같음</button><button data-t="add">＋ 품목 추가</button></div>' +
+    '<button class="save ct" data-t="save">확인 (이 위치 저장)</button>';
+}
+function tcPut(loc, k, v) { var d = tcDraft(loc); if (v === '') delete d.q[k]; else d.q[k] = v; if (!d.extra.length && !Object.keys(d.q).length) delete S.td[loc]; }
+function tcShow(cl, v, from) {   // 그 줄만 고침 (전체를 다시 그리지 않아 입력이 끊기지 않음)
+  var p = Number(cl.getAttribute('data-p')), R = lineRes({ qty: v, book: Number(cl.getAttribute('data-b')) }), e = cl.querySelector('.res');
+  cl.className = 'cl ' + R.cls; e.className = 'res ' + R.c; e.textContent = R.txt;
+  if (from !== 'q') cl.querySelector('[data-i="q"]').value = v;
+  if (p && from !== 'b') { cl.querySelector('[data-i="b"]').value = v === '' ? '' : Math.floor(v / p); cl.querySelector('[data-i="r"]').value = v === '' ? '' : v % p; }
+}
+$('tcList').addEventListener('input', function (e) {
+  var i = e.target.getAttribute('data-i'); if (!i) return;
+  var cl = e.target.closest('.cl'), loc = e.target.closest('.tl').getAttribute('data-tl'), v, n = function (x) { return Math.max(0, Math.floor(Number(x)) || 0); };
+  if (i === 'q') { v = e.target.value.trim(); v = v === '' ? '' : n(v); tcShow(cl, v, 'q'); }
+  else {
+    var b = cl.querySelector('[data-i="b"]').value, r = cl.querySelector('[data-i="r"]').value;
+    v = b === '' && r === '' ? '' : n(b) * Number(cl.getAttribute('data-p')) + n(r); tcShow(cl, v, 'b');
+  }
+  tcPut(loc, cl.getAttribute('data-k'), v);
+});
+$('tcList').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.getAttribute('data-i')) e.target.blur(); });
+$('tcList').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-t]'); if (!b) return;
+  var t = b.getAttribute('data-t'), loc = b.closest('.tl').getAttribute('data-tl'), cl = b.closest('.cl'), k = cl && cl.getAttribute('data-k');
+  if (t === 'open') { S.tf.open = S.tf.open === loc ? null : loc; tcRender(true); }
+  if (t === 'same') { var v = Math.max(0, Number(cl.getAttribute('data-b'))); tcPut(loc, k, v); tcShow(cl, v); }
+  if (t === 'rm') { var d = tcDraft(loc); d.extra = d.extra.filter(function (x) { return x.code + '|' + x.lot !== k; }); tcPut(loc, k, ''); tcRender(true); }
+  if (t === 'all') {
+    var cm = S.tm[loc] || {};
+    tcLines(loc, tcByLoc()[loc] || []).forEach(function (l) { if (l.qty === '' && !l.extra && !has(cm, l.k)) tcPut(loc, l.k, Math.max(0, l.book)); });
+    tcRender(true);
+  }
+  if (t === 'add') openAdd(loc);
+  if (t === 'save') tcSave(loc);
+  if (t === 'empty') {
+    var w = localStorage.getItem('who') || '';
+    queueSave('saveEmpty', [loc, w], '비어 있음 확인: ' + loc);
+    S.te[loc] = { who: w, at: tcNow() }; toast(loc + ' 비어 있음 확인'); tcNext(loc);
+  }
+  if (t === 'unempty') { queueSave('cancelEmpty', [loc], '비어 있음 확인 취소: ' + loc); delete S.te[loc]; tcRender(true); }
+});
+function tcNow() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return tcToday() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+function tcSave(loc) {
+  var cm = S.tm[loc] || {}, L = tcLines(loc, tcByLoc()[loc] || []), lines = L.filter(function (l) { return l.qty !== ''; });
+  var miss = L.filter(function (l) { return l.qty === '' && !has(cm, l.k); }).length;
+  if (!lines.length) { toast(miss ? '센 수량을 넣어 주세요. (없는 품목은 0)' : '새로 입력한 수량이 없습니다.'); return; }
+  if (miss && !confirm(miss + '개 품목은 수량이 비어 있습니다.\n입력한 ' + lines.length + '건만 먼저 저장할까요? (이 위치는 완료되지 않습니다)')) return;
+  var who = localStorage.getItem('who') || '', diff = lines.filter(function (l) { return l.qty !== l.book; }).length;
+  queueSave('saveCount', [loc, lines.map(function (l) { return { code: l.code, lot: l.lot, qty: l.qty }; }), { who: who, memo: '' }],
+    '실사: ' + loc + ' ' + lines.length + '건\n' + lines.map(function (l) { return l.code + ' · ' + l.lot + ' 센 수량 ' + fmt(l.qty); }).join('\n'));
+  var m = S.tm[loc] = S.tm[loc] || {};
+  lines.forEach(function (l) { stockSet(l.code, l.name, l.lot, loc, l.qty); m[l.k] = { qty: l.qty, who: who, at: tcNow() }; });
+  delete S.td[loc];
+  toast(loc + ' 실사 저장' + (diff ? ' (차이 ' + diff + '건 재고에 반영)' : ' (장부와 같음)'));
+  if (miss) tcRender(true); else tcNext(loc);
+  renderSel(); renderStock(); renderBrowse();
+}
+/* 저장한 뒤 목록에서 다음 미완료 위치를 자동으로 펼침 */
+function tcNext(loc) {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  var by = tcByLoc(), v = tcView(by), i = v.map(function (l) { return l[1]; }).indexOf(loc);
+  var n = v.slice(i + 1).filter(function (l) { return tcStatus(l[1], by[l[1]] || []).s !== 'done'; })[0];
+  S.tf.open = n ? n[1] : null; tcRender(true);
+  var el = document.querySelector('.tl.open');
+  if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - document.querySelector('header').offsetHeight - 70);
+}
+$('tcTop').addEventListener('click', function (e) {
+  var z = e.target.closest('[data-tz]'), b = e.target.closest('[data-t]'), t = b && b.getAttribute('data-t');
+  if (z) { S.tf.zone = z.getAttribute('data-tz'); S.tf.rack = ''; S.tf.open = null; tcRender(true); }
+  if (t === 'left') { S.tf.left = !S.tf.left; tcRender(true); }
+  if (t === 'one') openCount(null);
+  if (t === 'xl') { if (!$('xFrom').value) $('xFrom').value = S.tc.start; openXl(); }
+  if (t === 'edit' || t === 'startx') { S.tf.setStart = t === 'edit'; tcRender(true); }
+  if (t === 'start') {
+    var d = $('tcStart').value; if (!d) { toast('날짜를 골라 주세요.'); return; }
+    if (S.tc.start && d !== S.tc.start && !confirm('실사 시작일을 ' + d + ' 로 바꿀까요?\n모든 사람의 완료 표시와 진행률이 이 날짜 기준으로 다시 계산됩니다.\n(실사 기록과 재고는 바뀌지 않습니다)')) return;
+    b.disabled = true;
+    call('setCountStart', [d], function () { S.tf.setStart = false; load(true); toast('실사 시작일: ' + d); }, function (m) { b.disabled = false; toast(m); });
+  }
+});
+$('tcTop').addEventListener('input', function (e) {
+  if (e.target.id === 'tcWho') localStorage.setItem('who', e.target.value.trim());
+  if (e.target.id === 'tcQ') { S.tf.q = e.target.value; tcList(); }
+  if (e.target.id === 'tcRack') { S.tf.rack = e.target.value; tcList(); }
+});
+/* 다른 사람이 실사한 위치가 보이게 2분마다 새로 읽음 (입력 중이거나 창이 열려 있으면 건너뜀) */
+setInterval(function () {
+  if (S.tab === 'Count' && S.tc && !document.hidden && !S.q.length && !S.qBusy && !S.loading && !tcTyping() && !document.querySelector('.sheet.on')) load(true);
+}, 120000);
+
+/* 실사 탭에서 장부에 없는 품목 추가 */
+S.ad = null;   // { loc, it }
+function openAdd(loc) {
+  S.ad = { loc: loc, it: null }; $('aLoc').textContent = loc;
+  $('aQ').value = ''; $('aLot').value = ''; $('aQty').value = ''; aErr(''); aShow(); aRender();
+  $('asheet').classList.add('on'); $('aQ').focus();
+}
+function closeAdd() { $('asheet').classList.remove('on'); }
+function aErr(m) { $('aErr').textContent = m; $('aErr').style.display = m ? 'block' : 'none'; }
+function aShow() {
+  var it = S.ad.it; $('aPicked').style.display = it ? 'flex' : 'none'; $('aPick').style.display = it ? 'none' : 'block';
+  if (it) { $('aName').textContent = it.name; $('aCode').textContent = it.code; }
+}
+function aRender() {
+  var toks = $('aQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!toks.length) { $('aList').innerHTML = ''; return; }
+  var m = itemList().filter(function (it) { var y = (it.code + ' ' + it.name).toLowerCase(); return toks.every(function (t) { return y.indexOf(t) >= 0; }); });
+  $('aList').innerHTML = m.length ? m.slice(0, 20).map(function (it) { return '<button data-c="' + esc(it.code) + '">' + esc(it.name) + '<small>' + esc(it.code) + '</small></button>'; }).join('')
+    : '<div class="hint">없는 품목입니다. [재고 조회] 탭의 [＋ 품목 등록]을 먼저 해 주세요.</div>';
+}
+$('aQ').addEventListener('input', aRender);
+$('aList').onclick = function (e) {
+  var b = e.target.closest('button'); if (!b) return; var c = b.getAttribute('data-c');
+  S.ad.it = itemList().filter(function (it) { return it.code === c; })[0] || null; aErr(''); aShow(); $('aQty').focus();
+};
+$('aClear').onclick = function () { S.ad.it = null; aShow(); $('aQ').focus(); };
+$('aSave').onclick = function () {
+  var a = S.ad, lot = $('aLot').value.trim() || NO_LOT, qt = $('aQty').value.trim(), q = Number(qt);
+  if (!a.it) { aErr('품목을 골라 주세요.'); return; }
+  if (!(q > 0) || Math.floor(q) !== q) { aErr('센 수량을 1 이상의 정수로 입력해 주세요.'); return; }
+  var k = a.it.code + '|' + lot;
+  if (tcLines(a.loc, tcByLoc()[a.loc] || []).some(function (l) { return l.k === k; })) { aErr('이미 목록에 있는 품목·관리번호입니다 (' + lot + '). 목록의 그 줄에 수량을 넣으세요.'); return; }
+  tcDraft(a.loc).extra.push({ code: a.it.code, name: a.it.name, lot: lot }); tcPut(a.loc, k, q);
+  S.tf.open = a.loc; closeAdd(); tcRender(true); toast('목록에 추가했습니다. [확인]을 눌러야 저장됩니다.');
+};
+$('aQty').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('aSave').click(); } });
+$('aclose').onclick = closeAdd;
+$('asheet').onclick = function (e) { if (bgClick(e, this)) closeAdd(); };
+
 /* ---- 실사 엑셀 받기 (재고실사비교기 ① WMS 실사 파일 양식) ----
  * 1행 제목, 2행 머리글, 3행부터 자료. 엑셀 파일은 외부 프로그램 없이 이 화면에서 바로 만듦 */
 function openXl() { xErr(''); $('xMsg').style.display = 'none'; $('xsheet').classList.add('on'); }
@@ -1581,7 +1889,9 @@ $('itNewBtn').onclick = function () { S.itNew = true; S.it = null; $('nCode').va
 $('itBack').onclick = function () { S.itNew = false; showItem(); };
 $('nSave').onclick = saveNew;
 function showTab(name) {
-  ['Stock', 'Browse', 'Moves'].forEach(function (t) {
+  document.body.classList.toggle('tc', name === 'Count');
+  S.tab = name; if (name === 'Count') tcRender(true);
+  ['Stock', 'Browse', 'Count', 'Moves'].forEach(function (t) {
     $('tab' + t).classList.toggle('on', t === name);
     $('v' + t).style.display = t === name ? '' : 'none';
   });
@@ -1589,6 +1899,7 @@ function showTab(name) {
 }
 $('tabStock').onclick = function () { showTab('Stock'); };
 $('tabBrowse').onclick = function () { showTab('Browse'); };
+$('tabCount').onclick = function () { showTab('Count'); };
 $('tabMoves').onclick = function () { showTab('Moves'); };
 $('crumb').onclick = function (e) {
   var n = e.target.getAttribute('data-nav'); if (!n) return;
