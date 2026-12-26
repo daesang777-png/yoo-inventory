@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <title>자재 재고관리</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="재고관리">
 <script>
 /* ============ GitHub Pages 연결 코드 ============
  * 이 화면은 GitHub Pages 에서 열리고, 데이터 읽기·저장은 구글 앱스 스크립트 웹앱(doPost)이 합니다.
@@ -297,6 +302,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
 <header>
   <div class="top">
     <h1>자재 재고관리<small id="ver"></small></h1>
+    <button class="iconbtn" id="inst" style="display:none">앱 설치</button>
     <button class="iconbtn" id="reload">↻ 새로고침</button>
   </div>
   <div class="tabs">
@@ -1932,6 +1938,13 @@ $('close').onclick = closeMove;
 $('sheet').onclick = function (e) { if (bgClick(e, this)) closeMove(); };
 $('mAll').onclick = function () { $('mQty').value = S.cur[3]; };
 $('mSave').onclick = saveMove;
+
+/* ---- 앱으로 설치 (홈 화면 아이콘). 설치할 수 있을 때만 위쪽에 [앱 설치] 버튼이 나옴 ---- */
+var instEv = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instEv = e; $('inst').style.display = ''; });
+window.addEventListener('appinstalled', function () { instEv = null; $('inst').style.display = 'none'; toast('앱을 설치했습니다.'); });
+$('inst').onclick = function () { if (!instEv) return; instEv.prompt(); instEv = null; $('inst').style.display = 'none'; };
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(function () {});
 
 renderZones();
 load();
