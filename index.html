@@ -631,9 +631,18 @@ S.q = []; S.qBusy = false; S.loading = false;
 function qBtn() {
   $('reload').textContent = S.q.length ? '저장 중 ' + S.q.length + '건…' : S.loading === 'bg' ? '반영 중…' : S.loading ? '…' : '↻ 새로고침';
 }
-function queueSave(fn, args, desc) {
-  S.q.push({ fn: fn, args: args, desc: desc });
+/* onFail: 끝내 저장하지 못했을 때 입력값을 되살리는 함수 (돌려준 글자를 알림에 덧붙임) */
+function queueSave(fn, args, desc, onFail) {
+  S.q.push({ fn: fn, args: args, desc: desc, onFail: onFail, n: 0 });
   qBtn(); pumpQ();
+}
+/* 자동으로 다시 저장해도 되는 실패인지
+ *  - 다른 사람이 저장 중이라 밀린 경우: 아무것도 적히지 않은 상태라 모두 다시 해도 됨
+ *  - 연결이 끊긴 경우: 이미 적혔을 수도 있어, 두 번 적혀도 재고가 달라지지 않는 것만 (입고·출고·이동은 안 함) */
+var SAFE_AGAIN = { saveCount: 1, saveEmpty: 1, cancelEmpty: 1, savePack: 1 };
+function canRetry(job, m) {
+  if (/lock timeout|holding the lock|잠금/i.test(m)) return job.n < 6;
+  return !!SAFE_AGAIN[job.fn] && m.indexOf('서버에 연결하지 못했습니다') === 0 && job.n < 5;
 }
 function pumpQ() {
   if (S.qBusy) return;
@@ -643,9 +652,16 @@ function pumpQ() {
   call(job.fn, job.args, function () {
     S.q.shift(); S.qBusy = false; pumpQ();
   }, function (m) {
+    if (canRetry(job, m)) {
+      job.n++;
+      toast('저장이 늦어져 자동으로 다시 시도합니다 (' + job.n + '번째). 화면을 닫지 마세요.');
+      setTimeout(function () { S.qBusy = false; pumpQ(); }, Math.min(2000 * job.n, 10000) + Math.random() * 2000);
+      return;
+    }
     S.q.shift(); S.qBusy = false;
+    var kept = job.onFail ? job.onFail() : '';
     alert('⚠ 저장하지 못했습니다\n\n' + job.desc + '\n\n사유: ' + m +
-      '\n\n화면을 실제 재고로 다시 맞춥니다. [입력 기록]에서 확인하고 필요하면 다시 입력해 주세요.');
+      '\n\n' + (kept || '화면을 실제 재고로 다시 맞춥니다. [입력 기록]에서 확인하고 필요하면 다시 입력해 주세요.'));
     pumpQ();
   });
 }
@@ -1479,7 +1495,7 @@ function saveCountClick() {
   var diff = lines.filter(function (l) { return l.qty !== l.book; }).length, locName = c.loc[1];
   var desc = '실사: ' + locName + ' ' + lines.length + '건\n' +
     lines.map(function (l) { return l.code + ' · ' + l.lot + ' 센 수량 ' + fmt(l.qty); }).join('\n');
-  queueSave('saveCount', [locName, lines.map(function (l) { return { code: l.code, lot: l.lot, qty: l.qty }; }), { who: who, memo: $('cMemo').value }], desc);
+  queueSave('saveCount', [locName, lines.map(function (l) { return { code: l.code, lot: l.lot, qty: l.qty }; }), { who: who, memo: $('cMemo').value }], desc, function () { return tcKeep(locName, lines); });
   lines.forEach(function (l) { stockSet(l.code, l.name, l.lot, locName, l.qty); });
   redraw();
   toast('실사 저장: ' + locName + ' ' + lines.length + '건' + (diff ? ' (차이 ' + diff + '건 재고에 반영)' : ' (모두 장부와 같음)'));
@@ -1661,6 +1677,18 @@ $('tcList').addEventListener('click', function (e) {
   if (t === 'unempty') { queueSave('cancelEmpty', [loc], '비어 있음 확인 취소: ' + loc); delete S.te[loc]; tcRender(true); }
 });
 function tcNow() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return tcToday() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+/* 저장에 실패한 실사 수량을 그 위치의 입력 칸에 되살림 (그 사이 새로 넣은 값이 있으면 그 값을 둠) */
+function tcKeep(loc, lines) {
+  var d = tcDraft(loc), m = S.tm[loc] || {};
+  lines.forEach(function (l) {
+    var k = l.code + '|' + l.lot;
+    if (!has(d.q, k)) d.q[k] = l.qty;
+    if (l.extra && !d.extra.some(function (x) { return x.code + '|' + x.lot === k; })) d.extra.push({ code: l.code, name: l.name, lot: l.lot });
+    delete m[k];
+  });
+  tcRender();
+  return '입력한 수량은 지워지지 않았습니다. [실사] 탭의 ' + loc + ' 에서 [확인]을 다시 눌러 주세요.';
+}
 function tcSave(loc) {
   var cm = S.tm[loc] || {}, L = tcLines(loc, tcByLoc()[loc] || []), lines = L.filter(function (l) { return l.qty !== ''; });
   var miss = L.filter(function (l) { return l.qty === '' && !has(cm, l.k); }).length;
@@ -1668,7 +1696,8 @@ function tcSave(loc) {
   if (miss && !confirm(miss + '개 품목은 수량이 비어 있습니다.\n입력한 ' + lines.length + '건만 먼저 저장할까요? (이 위치는 완료되지 않습니다)')) return;
   var who = localStorage.getItem('who') || '', diff = lines.filter(function (l) { return l.qty !== l.book; }).length;
   queueSave('saveCount', [loc, lines.map(function (l) { return { code: l.code, lot: l.lot, qty: l.qty }; }), { who: who, memo: '' }],
-    '실사: ' + loc + ' ' + lines.length + '건\n' + lines.map(function (l) { return l.code + ' · ' + l.lot + ' 센 수량 ' + fmt(l.qty); }).join('\n'));
+    '실사: ' + loc + ' ' + lines.length + '건\n' + lines.map(function (l) { return l.code + ' · ' + l.lot + ' 센 수량 ' + fmt(l.qty); }).join('\n'),
+    function () { return tcKeep(loc, lines); });
   var m = S.tm[loc] = S.tm[loc] || {};
   lines.forEach(function (l) { stockSet(l.code, l.name, l.lot, loc, l.qty); m[l.k] = { qty: l.qty, who: who, at: tcNow() }; });
   delete S.td[loc];
