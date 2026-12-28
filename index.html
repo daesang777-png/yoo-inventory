@@ -1364,7 +1364,7 @@ function countSetLoc(l) {
   if (S.cnt && l && S.cnt.loc && S.cnt.loc[1] === l[1]) return;
   if (!l) { S.cnt = null; $('cMain').style.display = 'none'; return; }
   var rows = S.stock.filter(function (r) { return r[5] === l[1] && r[4] === l[0] && r[3] !== 0; });
-  rows.sort(function (x, y) { return x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0; });
+  rows.sort(byCode);
   S.cnt = { loc: l, lines: rows.map(function (r) { return { code: r[0], name: r[1], lot: r[2], book: r[3], qty: '', extra: false }; }) };
   S.cAdd = null; $('cAddQ').value = ''; $('cAddLot').value = ''; $('cAddQty').value = ''; showCAdd(); renderCAdd();
   $('cMain').style.display = 'block';
@@ -1611,9 +1611,11 @@ function tcRow(l, rows) {
   return '<div class="tl ' + (t.s === 'done' ? 'done' : '') + (open ? ' open' : '') + '" data-tl="' + esc(loc) + '"><button class="tlh" data-t="open"><b>' + esc(loc) + '</b><span class="s">' + sub + '</span>' + badge + '</button>' +
     (open ? '<div class="tlb">' + tcBody(loc, rows, t) + '</div>' : '') + '</div>';
 }
+/* 실사 목록 순서: 품목코드 → 관리번호 */
+function byCode(x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0; }
 function tcLines(loc, rows) {
   var d = S.td[loc];
-  return rows.slice().sort(function (x, y) { return x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0; }).map(function (r) { return { code: r[0], name: r[1], lot: r[2], book: r[3], extra: false }; })
+  return rows.slice().sort(byCode).map(function (r) { return { code: r[0], name: r[1], lot: r[2], book: r[3], extra: false }; })
     .concat((d ? d.extra : []).filter(function (e) { return !rows.some(function (r) { return r[0] === e.code && r[2] === e.lot; }); })
       .map(function (e) { return { code: e.code, name: e.name, lot: e.lot, book: 0, extra: true }; }))
     .map(function (x) { x.k = x.code + '|' + x.lot; x.qty = d && has(d.q, x.k) ? d.q[x.k] : ''; return x; });
