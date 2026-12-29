@@ -229,6 +229,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
   .cl .top2 { display:flex; align-items:flex-start; gap:8px; }
   .cl .top2 .nm { flex:1; min-width:0; font-size:16px; }
   .cl .rm { flex:none; border:0; background:none; color:var(--sub); font-size:22px; padding:0 4px; line-height:1; }
+  .cl .nm2 { font-size:15px; line-height:1.35; margin-top:3px; word-break:keep-all; overflow-wrap:anywhere; }
   .cl .book { color:var(--sub); font-size:14px; margin-top:2px; }
   .cl .book b { color:var(--ink); }
   .cl .inrow { margin-top:8px; align-items:center; }
@@ -1384,9 +1385,9 @@ function renderCount() {
     $('cBody').innerHTML = c.lines.map(function (l, i) {
       var p = packOf(l.code, l.lot), R = lineRes(l), b = '', rest = '';
       if (p && l.qty !== '') { b = Math.floor(l.qty / p); rest = l.qty - b * p; }
-      return '<div class="cl ' + R.cls + '" id="cl' + i + '"><div class="top2"><div class="nm">' + (l.extra ? '<span class="newtag2">추가</span>' : '') + esc(l.name || l.code) + '</div>' +
+      return '<div class="cl ' + R.cls + '" id="cl' + i + '"><div class="top2"><div class="nm">' + (l.extra ? '<span class="newtag2">추가</span>' : '') + esc(l.code) + ' · ' + esc(l.lot) + '</div>' +
         (l.extra ? '<button class="rm" data-crm="' + i + '" aria-label="빼기">×</button>' : '') + '</div>' +
-        '<div class="meta">' + esc(l.code) + ' · ' + esc(l.lot) + '</div>' +
+        '<div class="nm2">' + esc(l.name || l.code) + '</div>' +
         '<div class="book">장부 <b>' + fmt(l.book) + '</b>개' + (p && l.book > 0 ? ' (' + boxText(l.book, p) + ')' : '') + '</div>' +
         '<div class="inrow"><input class="t" type="number" inputmode="numeric" min="0" step="1" placeholder="센 수량" data-cq="' + i + '" value="' + (l.qty === '' ? '' : l.qty) + '">' +
         (l.extra ? '' : '<button class="allbtn" data-csame="' + i + '">같음</button>') + '</div>' +
@@ -1629,8 +1630,8 @@ function tcBody(loc, rows, t) {
   return L.map(function (l) {
     var p = packOf(l.code, l.lot), R = lineRes(l), b = '', rest = '', c = cm[l.k];
     if (p && l.qty !== '') { b = Math.floor(l.qty / p); rest = l.qty - b * p; }
-    return '<div class="cl ' + R.cls + '" data-k="' + esc(l.k) + '" data-b="' + l.book + '" data-p="' + p + '"><div class="top2"><div class="nm">' + (l.extra ? '<span class="newtag2">추가</span>' : '') + esc(l.name || l.code) + '</div>' +
-      (l.extra ? '<button class="rm" data-t="rm" aria-label="빼기">×</button>' : '') + '</div><div class="meta">' + esc(l.code) + ' · ' + esc(l.lot) + '</div>' +
+    return '<div class="cl ' + R.cls + '" data-k="' + esc(l.k) + '" data-b="' + l.book + '" data-p="' + p + '"><div class="top2"><div class="nm">' + (l.extra ? '<span class="newtag2">추가</span>' : '') + esc(l.code) + ' · ' + esc(l.lot) + '</div>' +
+      (l.extra ? '<button class="rm" data-t="rm" aria-label="빼기">×</button>' : '') + '</div><div class="nm2">' + esc(l.name || l.code) + '</div>' +
       '<div class="book">장부 <b>' + fmt(l.book) + '</b>개' + (p && l.book > 0 ? ' (' + boxText(l.book, p) + ')' : '') + '</div>' +
       (c ? '<div class="cnted">✓ 실사함 ' + fmt(c.qty) + '개 · ' + esc(c.at.slice(5)) + (c.who ? ' ' + esc(c.who) : '') + '</div>' : '') +
       '<div class="inrow"><input class="t" type="number" inputmode="numeric" min="0" step="1" data-i="q" placeholder="' + (c ? '다시 셀 때만 입력' : '센 수량') + '" value="' + l.qty + '">' +
