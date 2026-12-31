@@ -268,6 +268,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
   .tlb .two { display:flex; gap:8px; margin:4px 0 8px; }
   .tlb .two button { flex:1; border:1.5px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:10px 6px; font-size:14px; font-weight:700; }
   .tlb .save { margin-top:4px; }
+  .lotbtn { margin-top:8px; width:100%; border:1.5px solid var(--org); color:var(--org); background:#fff8ee; border-radius:10px; padding:10px; font-size:15px; font-weight:700; }
+  .nolot { border:1px solid var(--org); color:var(--org); background:#fff8ee; border-radius:14px; padding:3px 10px; font-size:13px; font-weight:700; margin-left:6px; }
   .cadd { margin-top:14px; border-top:1px dashed var(--line); padding-top:10px; }
   .caddh { font-weight:800; color:var(--ct); font-size:15px; margin-bottom:6px; }
   .pkbtn { display:flex; align-items:center; gap:7px; margin-top:6px; padding:4px 0; border:0; background:none; color:#8a5a22; font-size:14px; font-weight:700; text-align:left; }
@@ -415,6 +417,18 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
   </div>
 </div>
 
+<div class="sheet" id="lsheet">
+  <div class="panel">
+    <h2>관리번호 입력<button id="lclose" aria-label="닫기">×</button></h2>
+    <div class="item" id="lItem"></div>
+    <div class="tip" style="margin-top:8px">수량과 위치는 그대로 두고 관리번호만 바꿉니다.</div>
+    <label class="f">관리번호</label>
+    <input class="t" id="lLot" placeholder="예: 252230522" autocomplete="off">
+    <div class="err" id="lErr"></div>
+    <button class="save" id="lSave">관리번호 저장</button>
+  </div>
+</div>
+
 <div class="sheet" id="psheet">
   <div class="panel">
     <h2>박스 입수량<button id="pclose" aria-label="닫기">×</button></h2>
@@ -498,7 +512,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
       <button class="linkbtn" id="itBack">목록에서 고르기로 돌아가기</button>
     </div>
 
-    <label class="f">관리번호</label>
+    <label class="f">관리번호 <span>(선택) 모르면 비워 두고 나중에 입력</span></label>
     <input class="t" id="nLot" placeholder="예: 252230522" autocomplete="off">
 
     <div id="nSplitWrap" style="display:none">
@@ -726,7 +740,8 @@ function byLocation(a, b) {
 function renderStock() {
   var rows = filtered();
   var total = 0; rows.forEach(function (r) { total += r[3]; });
-  $('sum').innerHTML = '<b>' + fmt(rows.length) + '건</b> · 합계 <b>' + fmt(total) + '</b>개';
+  var nl = S.stock.filter(function (r) { return r[2] === NO_LOT; }).length;
+  $('sum').innerHTML = '<b>' + fmt(rows.length) + '건</b> · 합계 <b>' + fmt(total) + '</b>개' + (nl ? '<button class="nolot" id="noLot">관리번호 없음 ' + nl + '건 보기</button>' : '');
   if (!rows.length) { $('list').innerHTML = '<div class="empty">검색 결과가 없습니다.</div>'; return; }
   var html = rows.slice(0, S.shown).map(cardHtml).join('');
   if (rows.length > S.shown) html += '<button class="more" id="more">더 보기 (' + fmt(rows.length - S.shown) + '건 남음)</button>';
@@ -744,6 +759,7 @@ function cardHtml(r) {
     (r[3] > 0 ? '<button class="pkbtn" data-pk="' + i + '">' + (packOf(r[0], r[2])
       ? '<span class="bx"></span>' + boxText(r[3], packOf(r[0], r[2])) + '<u>수정</u>'
       : '<span class="bx off"></span>박스 입수량 입력') + '</button>' : '') +
+    lotBtn(r[0], r[2], r[5]) +
     (r[3] > 0 ? '<button class="mvbtn" data-i="' + i + '">위치 이동</button>' : '') +
     '</div>';
 }
@@ -961,6 +977,7 @@ function renderMoves() {
       '<div class="meta">' + esc(m.code) + ' · ' + esc(m.lot) + (m.pack > 0 ? ' · ' + boxText(m.qty, m.pack) : '') + '</div>' +
       '<div class="arrow">' + flowHtml(m) + '</div>' +
       '<div class="meta">' + esc(m.date) + (m.who ? ' · ' + esc(m.who) : '') + (m.memo ? ' · ' + esc(m.memo) : '') + '</div>' +
+      (m.cancelled || m.done || (m.kind !== '신규' && m.kind !== '실사') || !S.stock.some(function (r) { return r[0] === m.code && r[2] === m.lot && r[5] === m.loc; }) ? '' : lotBtn(m.code, m.lot, m.loc)) +
       (m.cancelled ? '' : '<button class="del" data-k="' + k + '">' + (m.kind === '신규' ? '입고' : m.kind) + ' 취소</button>') +
       '</div>';
   }).join('');
@@ -1119,14 +1136,13 @@ function saveNew() {
   var code, name;
   if (S.it) { code = S.it.code; name = S.it.name; }
   else if (S.itNew) { code = $('nCode').value.trim(); name = $('nName').value.trim(); }
-  var lot = $('nLot').value.trim(), pack = nPackVal();
+  var lot = $('nLot').value.trim() || NO_LOT, pack = nPackVal();
   var e = readEntry(), all = S.splits.slice();
   var err = '';
   if (pack < 0) err = '박스당 입수량은 1 이상의 정수로 입력해 주세요. (모르면 비워 두세요)';
   else if (!S.it && !S.itNew) err = '품목을 골라 주세요.';
   else if (!code) err = '품목코드를 입력해 주세요.';
   else if (S.itNew && !name) err = '새 품목은 품목명을 입력해 주세요.';
-  else if (!lot) err = '관리번호를 입력해 주세요.';
   else if (typeof e === 'string') err = e;
   else if (e === null && !all.length) err = '입고 수량과 위치를 넣어 주세요.';
   if (err) { nErr(err); return; }
@@ -1519,7 +1535,7 @@ function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 function tcSet(c) {
   S.tc = c ? { start: c.start } : null; S.tm = {}; S.te = {};
   if (!c) return;
-  c.done.forEach(function (r) { (S.tm[r[0]] = S.tm[r[0]] || {})[r[1] + '|' + r[2]] = { qty: r[3], who: r[4], at: r[5] }; });
+  c.done.forEach(function (r) { (S.tm[r[0]] = S.tm[r[0]] || {})[r[1] + '|' + r[2]] = { qty: r[3], who: r[4], at: r[5], add: r[6] }; });
   c.empty.forEach(function (r) { S.te[r[0]] = { who: r[1], at: r[2] }; });
 }
 function tcHasDraft() {
@@ -1625,9 +1641,10 @@ function tcLines(loc, rows) {
   L.forEach(function (x, i) { x.g = x.extra ? 0 : any && !has(cm, x.k) ? 1 : has(late, x.k) ? 2 : 3; x.i = x.extra ? -i : i; });
   return L.sort(function (a, b) { return a.g - b.g || a.i - b.i; });
 }
-/* 그 위치를 실사한 뒤에 장부에 없던 품목으로 추가해 저장한 것 (장부 0). 화면이 받아 두는 최근 기록에서 찾음 */
+/* 그 위치를 실사한 뒤에 장부에 없던 품목으로 추가해 저장한 것 (장부 0) */
 function tcLate(loc) {
   var cm = S.tm[loc] || {}, ks = Object.keys(cm), out = {};
+  ks.forEach(function (k) { if (cm[k].add && cm[k].qty > 0 && ks.some(function (o) { return o !== k && cm[o].at < cm[k].at; })) out[k] = 1; });
   S.moves.forEach(function (m) {
     if (m.kind !== '실사' || m.cancelled || m.loc !== loc || Number(String(m.f).replace(/,/g, '')) !== 0 || !(m.qty > 0)) return;
     var k = m.code + '|' + m.lot;
@@ -1658,7 +1675,7 @@ function tcBody(loc, rows, t) {
       '<div class="inrow"><input class="t" type="number" inputmode="numeric" min="0" step="1" data-i="q" placeholder="' + (c ? '다시 셀 때만 입력' : '센 수량') + '" value="' + l.qty + '">' +
       (l.extra ? '' : '<button class="allbtn" data-t="same">같음</button>') + '</div>' +
       (p ? '<div class="bxin">박스 <input type="number" inputmode="numeric" min="0" data-i="b" value="' + b + '"> × ' + fmt(p) + ' + 낱개 <input type="number" inputmode="numeric" min="0" data-i="r" value="' + rest + '"></div>' : '') +
-      '<div class="res ' + R.c + '">' + R.txt + '</div></div>' +
+      '<div class="res ' + R.c + '">' + R.txt + '</div>' + (l.extra ? '' : lotBtn(l.code, l.lot, loc)) + '</div>' +
       (mid && li === nTop - 1 ? '<button class="save ct" data-t="save" style="margin:0 0 14px">확인 (저장)</button>' : '');
   }).join('') + '<div class="two"><button data-t="all">나머지 모두 장부와 같음</button><button data-t="add">＋ 품목 추가</button></div>' +
     '<button class="save ct" data-t="save">확인 (이 위치 저장)</button>';
@@ -1800,6 +1817,54 @@ $('aSave').onclick = function () {
 $('aQty').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('aSave').click(); } });
 $('aclose').onclick = closeAdd;
 $('asheet').onclick = function (e) { if (bgClick(e, this)) closeAdd(); };
+
+/* ---- 관리번호 없이 저장한 재고에 관리번호만 나중에 넣기 ---- */
+S.lt = null;   // { code, loc }
+function lotBtn(code, lot, loc) {
+  return lot === NO_LOT ? '<button class="lotbtn" data-lot="' + esc(code) + '" data-lotloc="' + esc(loc) + '">＋ 관리번호 입력</button>' : '';
+}
+function openLot(code, loc) {
+  var r = S.stock.filter(function (x) { return x[0] === code && x[2] === NO_LOT && x[5] === loc; })[0];
+  if (!r) { toast('이미 바뀌었거나 없는 재고입니다. 새로고침해 주세요.'); return; }
+  S.lt = { code: code, loc: loc };
+  $('lItem').innerHTML = '<div class="nm">' + esc(r[1]) + '</div><div class="meta">' + esc(code) + ' · <b style="color:var(--g)">' + esc(loc) + '</b> · ' + fmt(r[3]) + '개</div>';
+  $('lLot').value = ''; lErr(''); $('lsheet').classList.add('on'); setTimeout(function () { $('lLot').focus(); }, 50);
+}
+function closeLot() { $('lsheet').classList.remove('on'); }
+function lErr(m) { $('lErr').textContent = m; $('lErr').style.display = m ? 'block' : 'none'; }
+function saveLot(all) {
+  var t = S.lt, lot = $('lLot').value.trim(), btn = $('lSave');
+  if (!lot || lot === NO_LOT) { lErr('관리번호를 입력해 주세요.'); return; }
+  if (lot.indexOf('|') >= 0) { lErr("관리번호에 '|' 는 쓸 수 없습니다."); return; }
+  if (S.q.length || S.qBusy) { lErr('아직 저장 중인 입력이 있습니다. 저장이 끝난 뒤 다시 눌러 주세요.'); return; }
+  var same = S.stock.filter(function (x) { return x[0] === t.code && x[2] === lot && x[5] === t.loc; })[0];
+  if (all !== true && same && !confirm('이 위치에 같은 관리번호 재고가 ' + fmt(same[3]) + '개 있습니다.\n한 줄로 합쳐집니다. 계속할까요?')) return;
+  lErr(''); btn.disabled = true; btn.textContent = '저장 중…';
+  var done = function () { btn.disabled = false; btn.textContent = '관리번호 저장'; };
+  call('setLot', [{ code: t.code, loc: t.loc, lot: lot, all: all === true }], function (d) {
+    done();
+    if (d.need) {   // 관리번호 없는 채로 다른 위치에 옮긴 적이 있음 → 같은 물건이므로 함께 바꿈
+      if (confirm('관리번호 없이 위치를 옮긴 기록이 있어 아래 위치의 재고도 함께 바뀝니다.\n\n' + d.locs.join('\n') + '\n\n계속할까요?')) saveLot(true);
+      return;
+    }
+    var o = t.code + '|' + NO_LOT, k = t.code + '|' + lot;
+    d.locs.forEach(function (l) {   // 실사 탭에 저장 전 수량이 있으면 새 관리번호로 옮김
+      var q = S.td[l] && S.td[l].q; if (q && has(q, o)) { if (!has(q, k)) q[k] = q[o]; delete q[o]; }
+    });
+    closeLot(); toast(t.code + ' 관리번호를 ' + lot + ' (으)로 저장했습니다'); load(true);
+  }, function (m) {
+    done(); lErr(m.indexOf('허용되지 않은 요청') >= 0 ? 'Apps Script 가 아직 예전 버전입니다. v30 코드를 붙여 넣고 [배포 관리 → 새 버전]으로 배포해 주세요.' : m);
+  });
+}
+$('lSave').onclick = function () { saveLot(); };
+$('lLot').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (!$('lSave').disabled) saveLot(); } });
+$('lclose').onclick = closeLot;
+$('lsheet').onclick = function (e) { if (bgClick(e, this)) closeLot(); };
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-lot]');
+  if (b) openLot(b.getAttribute('data-lot'), b.getAttribute('data-lotloc'));
+  if (e.target.id === 'noLot') { $('q').value = NO_LOT; S.zone = '전체'; S.shown = 60; renderZones(); renderStock(); }
+});
 
 /* ---- 실사 엑셀 받기 (재고실사비교기 ① WMS 실사 파일 양식) ----
  * 1행 제목, 2행 머리글, 3행부터 자료. 엑셀 파일은 외부 프로그램 없이 이 화면에서 바로 만듦 */
