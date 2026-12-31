@@ -1616,10 +1616,29 @@ function tcRow(l, rows) {
 function byCode(x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0; }
 function tcLines(loc, rows) {
   var d = S.td[loc];
-  return rows.slice().sort(byCode).map(function (r) { return { code: r[0], name: r[1], lot: r[2], book: r[3], extra: false }; })
+  var L = rows.slice().sort(byCode).map(function (r) { return { code: r[0], name: r[1], lot: r[2], book: r[3], extra: false }; })
     .concat((d ? d.extra : []).filter(function (e) { return !rows.some(function (r) { return r[0] === e.code && r[2] === e.lot; }); })
       .map(function (e) { return { code: e.code, name: e.name, lot: e.lot, book: 0, extra: true }; }))
     .map(function (x) { x.k = x.code + '|' + x.lot; x.qty = d && has(d.q, x.k) ? d.q[x.k] : ''; return x; });
+  // 이미 실사한 위치라면 나중에 들어온 품목을 맨 위로: 0 저장 전 추가 품목(최근 것부터), 1 아직 안 센 품목, 2 실사 뒤에 추가해 저장한 품목, 3 나머지(품목코드 순)
+  var cm = S.tm[loc] || {}, any = L.some(function (x) { return has(cm, x.k); }), late = any ? tcLate(loc) : {};
+  L.forEach(function (x, i) { x.g = x.extra ? 0 : any && !has(cm, x.k) ? 1 : has(late, x.k) ? 2 : 3; x.i = x.extra ? -i : i; });
+  return L.sort(function (a, b) { return a.g - b.g || a.i - b.i; });
+}
+/* 그 위치를 실사한 뒤에 장부에 없던 품목으로 추가해 저장한 것 (장부 0). 화면이 받아 두는 최근 기록에서 찾음 */
+function tcLate(loc) {
+  var cm = S.tm[loc] || {}, ks = Object.keys(cm), out = {};
+  S.moves.forEach(function (m) {
+    if (m.kind !== '실사' || m.cancelled || m.loc !== loc || Number(String(m.f).replace(/,/g, '')) !== 0 || !(m.qty > 0)) return;
+    var k = m.code + '|' + m.lot;
+    if (has(cm, k) && ks.some(function (o) { return o !== k && cm[o].at < cm[k].at; })) out[k] = 1;
+  });
+  return out;
+}
+/* 펼친 위치의 맨 위가 보이게 */
+function tcScroll() {
+  var el = document.querySelector('.tl.open');
+  if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - document.querySelector('header').offsetHeight - 70);
 }
 function tcBody(loc, rows, t) {
   var L = tcLines(loc, rows), cm = S.tm[loc] || {};
@@ -1627,7 +1646,9 @@ function tcBody(loc, rows, t) {
     return t.empty ? '<div class="tip">비어 있음을 확인했습니다.</div><div class="two"><button data-t="add">＋ 품목 추가</button><button data-t="unempty">확인 취소</button></div>'
       : '<div class="tip">장부에 재고가 없는 위치입니다.</div><div class="two"><button data-t="add">＋ 물건이 있음 (품목 추가)</button></div><button class="save ct" data-t="empty">비어 있음 확인</button>';
   }
-  return L.map(function (l) {
+  // 위에 모인 새 품목 바로 아래에도 저장 버튼을 둠 (이미 센 품목을 지나 맨 아래까지 내려가지 않게)
+  var nTop = L.filter(function (l) { return l.g < 2; }).length, mid = nTop && nTop < L.length && L.some(function (l) { return has(cm, l.k); });
+  return L.map(function (l, li) {
     var p = packOf(l.code, l.lot), R = lineRes(l), b = '', rest = '', c = cm[l.k];
     if (p && l.qty !== '') { b = Math.floor(l.qty / p); rest = l.qty - b * p; }
     return '<div class="cl ' + R.cls + '" data-k="' + esc(l.k) + '" data-b="' + l.book + '" data-p="' + p + '"><div class="top2"><div class="nm">' + (l.extra ? '<span class="newtag2">추가</span>' : '') + esc(l.code) + ' · ' + esc(l.lot) + '</div>' +
@@ -1637,7 +1658,8 @@ function tcBody(loc, rows, t) {
       '<div class="inrow"><input class="t" type="number" inputmode="numeric" min="0" step="1" data-i="q" placeholder="' + (c ? '다시 셀 때만 입력' : '센 수량') + '" value="' + l.qty + '">' +
       (l.extra ? '' : '<button class="allbtn" data-t="same">같음</button>') + '</div>' +
       (p ? '<div class="bxin">박스 <input type="number" inputmode="numeric" min="0" data-i="b" value="' + b + '"> × ' + fmt(p) + ' + 낱개 <input type="number" inputmode="numeric" min="0" data-i="r" value="' + rest + '"></div>' : '') +
-      '<div class="res ' + R.c + '">' + R.txt + '</div></div>';
+      '<div class="res ' + R.c + '">' + R.txt + '</div></div>' +
+      (mid && li === nTop - 1 ? '<button class="save ct" data-t="save" style="margin:0 0 14px">확인 (저장)</button>' : '');
   }).join('') + '<div class="two"><button data-t="all">나머지 모두 장부와 같음</button><button data-t="add">＋ 품목 추가</button></div>' +
     '<button class="save ct" data-t="save">확인 (이 위치 저장)</button>';
 }
@@ -1714,8 +1736,7 @@ function tcNext(loc) {
   var by = tcByLoc(), v = tcView(by), i = v.map(function (l) { return l[1]; }).indexOf(loc);
   var n = v.slice(i + 1).filter(function (l) { return tcStatus(l[1], by[l[1]] || []).s !== 'done'; })[0];
   S.tf.open = n ? n[1] : null; tcRender(true);
-  var el = document.querySelector('.tl.open');
-  if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - document.querySelector('header').offsetHeight - 70);
+  tcScroll();
 }
 $('tcTop').addEventListener('click', function (e) {
   var z = e.target.closest('[data-tz]'), b = e.target.closest('[data-t]'), t = b && b.getAttribute('data-t');
@@ -1774,7 +1795,7 @@ $('aSave').onclick = function () {
   var k = a.it.code + '|' + lot;
   if (tcLines(a.loc, tcByLoc()[a.loc] || []).some(function (l) { return l.k === k; })) { aErr('이미 목록에 있는 품목·관리번호입니다 (' + lot + '). 목록의 그 줄에 수량을 넣으세요.'); return; }
   tcDraft(a.loc).extra.push({ code: a.it.code, name: a.it.name, lot: lot }); tcPut(a.loc, k, q);
-  S.tf.open = a.loc; closeAdd(); tcRender(true); toast('목록에 추가했습니다. [확인]을 눌러야 저장됩니다.');
+  S.tf.open = a.loc; closeAdd(); tcRender(true); tcScroll(); toast('목록에 추가했습니다. [확인]을 눌러야 저장됩니다.');
 };
 $('aQty').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('aSave').click(); } });
 $('aclose').onclick = closeAdd;
