@@ -251,6 +251,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
   .calcd small { display:block; min-height:17px; font-size:13px; line-height:17px; color:#a9bbb5; white-space:nowrap; overflow:hidden; direction:rtl; }
   .calcd b { display:block; font-size:25px; line-height:30px; white-space:nowrap; overflow:hidden; }
   .calcd button { flex:none; width:44px; height:44px; border:0; border-radius:10px; background:rgba(255,255,255,.12); color:#fff; font-size:24px; line-height:1; }
+  .calcd .put { width:auto; max-width:112px; padding:0 10px; background:#f3b35c; color:#3a2300; font-size:13px; font-weight:800; line-height:1.25; word-break:keep-all; } .calcd .put.none { background:rgba(255,255,255,.12); color:#a9bbb5; font-weight:400; }
+  body.calcon input.calct { border-color:#e8952c !important; box-shadow:0 0 0 3px rgba(243,179,92,.55); }
   .calck { flex:1; min-height:0; display:grid; grid-template-columns:repeat(5,1fr); grid-template-rows:repeat(4,1fr); gap:6px; }
   .calck button { border:0; border-radius:10px; background:#fff; color:var(--ink); font-size:20px; font-weight:700; padding:0; touch-action:manipulation; }
   .calck button:active { filter:brightness(.82); }
@@ -601,7 +603,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwrkTj9Wd_qYwpv7bDYfj8k2Y
   </div>
 </div>
 <div class="calc" id="calc" role="dialog" aria-label="계산기">
-  <div class="calcd"><div><small id="calcE"></small><b id="calcV">0</b></div><button id="calcX" aria-label="계산기 닫기">×</button></div>
+  <div class="calcd"><button id="calcPut" class="put"></button><div><small id="calcE"></small><b id="calcV">0</b></div><button id="calcX" aria-label="계산기 닫기">×</button></div>
   <div class="calck" id="calcK"></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -2163,6 +2165,7 @@ function calcToggle(on) {
     var a = document.activeElement; if (a && /^(INPUT|SELECT)$/.test(a.tagName)) a.blur();
     calcSize(); calcShow();
   }
+  calcMark();
 }
 function calcSize() { document.documentElement.style.setProperty('--ch', $('calc').offsetHeight + 'px'); }
 window.addEventListener('resize', function () { if (document.body.classList.contains('calcon')) calcSize(); });
@@ -2171,6 +2174,64 @@ document.addEventListener('click', function (e) {
 });
 $('calcX').onclick = function () { calcToggle(false); };
 $('calcK').onclick = function (e) { var b = e.target.closest('button'); if (b) calcKey(b.getAttribute('data-c')); };
+/* ---- 계산 결과를 수량 칸에 넣기 ----
+ * 마지막에 누른 수량 칸을 기억해 둠. 목록을 다시 그리면 칸이 새로 만들어지므로 칸 자체가 아니라 찾는 방법을 기억함 */
+C.at = null;
+var CNAME = { nPack: '박스당 입수량', nBox: '박스 수', nQty: '입고 수량', mQty: '이동 수량', pPack: '박스당 입수량', aQty: '센 수량', cAddQty: '센 수량' };
+var CATTR = { 'data-q': '출고 수량', 'data-cq': '센 수량', 'data-cb': '박스 수', 'data-cr': '낱개' };
+function calcWhere(el) {
+  if (el.id) return { id: el.id, name: CNAME[el.id] || '선택한 칸' };
+  for (var a in CATTR) if (el.hasAttribute(a)) return { attr: a, val: el.getAttribute(a), name: CATTR[a] };
+  var i = el.getAttribute('data-i'), cl = el.closest('.cl'), tl = el.closest('.tl');
+  return i && cl && tl ? { i: i, k: cl.getAttribute('data-k'), loc: tl.getAttribute('data-tl'), name: i === 'q' ? '센 수량' : i === 'b' ? '박스 수' : '낱개' } : null;
+}
+function calcFind(w) {
+  if (!w) return null;
+  if (w.id) return $(w.id);
+  return [].filter.call(document.querySelectorAll('input[type=number]'), function (el) {
+    if (w.attr) return el.getAttribute(w.attr) === w.val;
+    var x = calcWhere(el); return x && x.i === w.i && x.k === w.k && x.loc === w.loc;
+  })[0] || null;
+}
+/* 넣을 칸: 지금 보이는 화면(입력 창이 떠 있으면 그 창) 안에 있어야 함. 고른 칸이 없으면 창의 대표 수량 칸 */
+function calcTarget() {
+  var on = document.querySelectorAll('.sheet.on'), top = on.length ? on[on.length - 1] : null;
+  var ok = function (el) { return el && el.offsetParent !== null && (top ? top.contains(el) : !el.closest('.sheet')); };
+  var el = calcFind(C.at);
+  if (ok(el)) return el;
+  if (!top) return null;
+  el = { nsheet: $('nQty'), asheet: $('aQty'), sheet: $('mQty'), psheet: $('pPack') }[top.id];
+  if (top.id === 'osheet') { var q = top.querySelectorAll('[data-q]'); el = q.length === 1 ? q[0] : null; }
+  return ok(el) ? el : null;
+}
+function calcMark() {
+  var on = document.body.classList.contains('calcon'), el = on ? calcTarget() : null, old = document.querySelectorAll('input.calct');
+  for (var i = 0; i < old.length; i++) if (old[i] !== el) old[i].classList.remove('calct');
+  if (el) el.classList.add('calct');
+  var b = $('calcPut'), t = el ? calcWhere(el).name + '에 넣기' : '넣을 칸을 누르세요';
+  if (b.textContent !== t) b.textContent = t;
+  b.classList.toggle('none', !el);
+}
+function calcPut() {
+  var el = calcTarget();
+  if (!el) { toast('먼저 숫자를 넣을 수량 칸을 눌러 주세요.'); return; }
+  if (C.t.length > 1) calcKey('=');
+  var v = C.err ? NaN : Number(C.t[0]);
+  if (C.err) { toast('계산할 수 없는 식입니다.'); return; }
+  if (v < 0 || Math.floor(v) !== v) { toast(v < 0 ? '0보다 작은 수는 수량에 넣을 수 없습니다.' : '소수점이 있는 수는 수량에 넣을 수 없습니다.'); return; }
+  C.at = calcWhere(el); el.value = v; C.done = true;
+  el.dispatchEvent(new Event('input', { bubbles: true }));   // 직접 입력한 것과 똑같이 처리 (박스 계산, 차이 표시 등)
+  el.scrollIntoView({ block: 'center' }); calcMark();
+}
+$('calcPut').onclick = calcPut;
+function calcNum(el) { return el && el.tagName === 'INPUT' && el.type === 'number'; }
+document.addEventListener('focusin', function (e) { if (calcNum(e.target)) { C.at = calcWhere(e.target); calcMark(); } });
+/* 휴대폰: 계산기가 열려 있을 때 수량 칸을 누르면 키보드를 띄우지 않고 넣을 칸으로만 고름 */
+document.addEventListener('pointerdown', function (e) {
+  if (calcNum(e.target) && e.pointerType !== 'mouse') e.target.inputMode = document.body.classList.contains('calcon') ? 'none' : 'numeric';
+}, true);
+document.addEventListener('click', function () { if (document.body.classList.contains('calcon')) setTimeout(calcMark, 0); });
+setInterval(function () { if (document.body.classList.contains('calcon')) calcMark(); }, 400);   // 목록이 다시 그려져도 표시 유지
 /* PC: 다른 칸에 입력 중이 아닐 때는 키보드로도 계산 */
 document.addEventListener('keydown', function (e) {
   if (!document.body.classList.contains('calcon') || e.ctrlKey || e.metaKey || e.altKey) return;
